@@ -66,12 +66,27 @@ struct LivePlaybackTransitionTests {
 
     @Test func quickBarSlotsPushTheirCardsAndBackPopsToTheBar() {
         let m = model(startingAt: .quickBar)
-        m.onQuickBarAction(.streamInfo)               // the focus engine activates a slot
+        m.onQuickBarAction(.streamInfo)               // a phone tap on the slot
         #expect(m.overlay == .pushed(.streamInfo, back: .quickBar) && m.streamInfoActive)
         _ = m.onKey(.back)
         #expect(m.overlay == .quickBar && !m.streamInfoActive)
         m.onQuickBarAction(.resolution)
         #expect(m.overlay == .pushed(.resizePicker, back: .quickBar))
+    }
+
+    @Test func theRemoteWalksTheSlotCursorAndOkActivatesIt() {
+        let m = model(startingAt: .quickBar)
+        #expect(m.quickBarFocus == .multiview)        // OK right away = multiview
+        _ = m.onKey(.right); _ = m.onKey(.right)      // Multiview → PiP → Video track
+        #expect(m.quickBarFocus == .resolution)
+        _ = m.onKey(.ok)
+        #expect(m.overlay == .pushed(.resizePicker, back: .quickBar))
+        _ = m.onKey(.back)
+        _ = m.onKey(.left)                            // Video track → PiP … and past Search
+        for _ in 0..<5 { _ = m.onKey(.left) }
+        #expect(m.quickBarFocus == .streamInfo)       // the ring wrapped
+        _ = m.onKey(.ok)
+        #expect(m.overlay == .pushed(.streamInfo, back: .quickBar) && m.streamInfoActive)
     }
 
     @Test func multiviewIsOneSessionValueNotTwoFlags() {

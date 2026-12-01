@@ -18,9 +18,18 @@ extension LivePlaybackScreen {
         if case .quickBar = model.overlay {
             QuickBarView(video: model.engine.video, subtitles: model.quickBarSubtitles,
                          sync: model.quickBarSync, onAction: { model.onQuickBarAction($0) },
-                         onScroll: { model.keepOverlayAlive() })
+                         onScroll: { model.keepOverlayAlive() }, focused: remoteCursor)
                 .overlayTransition(reduceMotion: reduceMotion)
         }
+    }
+
+    /// The slot cursor exists only where a remote drives it.
+    private var remoteCursor: QuickBarAction? {
+        #if os(tvOS)
+        return model.quickBarFocus
+        #else
+        return nil
+        #endif
     }
 
     @ViewBuilder var infoOverlay: some View {

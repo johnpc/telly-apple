@@ -13,7 +13,9 @@ extension StepDefinitions {
         r.define("I enter the playlist URL \"([^\"]+)\"") { w in
             let field = w.app.textFields.firstMatch
             XCTAssertTrue(field.waitForExistence(timeout: medium), "URL field missing")
-            field.tap()
+            #if !os(tvOS)
+            w.activate(field)       // Apple TV's field already holds keyboard focus
+            #endif
             field.typeText(w.capture())
             w.activate(w.app.buttons["Next"])
         }
@@ -60,11 +62,19 @@ extension StepDefinitions {
             let name = w.capture()
             let slot = w.app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
             XCTAssertTrue(slot.waitForExistence(timeout: short), "Quick-bar slot “\(name)” missing")
-            #if !os(tvOS)
+            #if os(tvOS)
+            // The stage's key layer keeps the native focus (it swallows every arrow),
+            // so the bar's cursor is walked with LEFT/RIGHT from its Multiview start
+            // and run with Select — the guide grid's cell cursor works the same way.
+            let steps = (QuickBarSlots.order.firstIndex(of: name) ?? 0)
+                - (QuickBarSlots.order.firstIndex(of: "Multiview") ?? 0)
+            w.press(steps >= 0 ? .right : .left, times: abs(steps))
+            w.press(.select)
+            #else
             // A compact iPhone scrolls the bar; bring a trailing slot into view first.
             for _ in 0..<4 where !slot.isHittable { w.app.scrollViews.firstMatch.swipeLeft(); w.settle(0.3) }
+            w.activate(slot)
             #endif
-            w.activate(slot)   // tvOS walks the focus engine onto it, then Select
         }
         r.define("I should see the stream info overlay") { w in
             XCTAssertTrue(w.app.otherElements["player.streamInfo"].waitForExistence(timeout: medium),
@@ -99,4 +109,11 @@ extension GherkinWorld {
         }
         #endif
     }
+}
+
+/// The quick-bar slot labels in order (mirrors ``QuickBarAction``), so the remote
+/// walk can count presses from the cursor's Multiview start.
+enum QuickBarSlots {
+    static let order = ["Search", "Channels list", "Recordings", "Multiview", "Picture-in-picture",
+                        "Video track", "Audio track", "Latency", "Subtitles", "Stream info"]
 }

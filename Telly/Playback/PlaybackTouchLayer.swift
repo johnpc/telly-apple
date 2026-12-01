@@ -14,7 +14,8 @@ import SwiftUI
 struct PlaybackTouchLayer: View {
     let model: LivePlaybackModel
 
-    /// Seconds a press must be held to count as the touch "long-OK" (quick-bar).
+    /// Seconds a press must be held to count as the long-OK (quick-bar) — shared
+    /// with the remote's long Select so both platforms feel the same.
     static let longPressSeconds = 0.6
 
     var body: some View {
@@ -28,7 +29,7 @@ struct PlaybackTouchLayer: View {
                 model.onTouch(TouchGesture.swipe(dx: value.translation.width, dy: value.translation.height))
             })
             .simultaneousGesture(LongPressGesture(minimumDuration: Self.longPressSeconds).onEnded { _ in
-                model.onTouchLongPress()
+                model.onLongPress()
             })
         #endif
     }

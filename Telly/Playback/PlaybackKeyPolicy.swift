@@ -4,8 +4,9 @@ import Foundation
 /// the pure heart of the playback overlay state machine, ported 1:1 from the
 /// Android `PlaybackKeyPolicy`. Device-verified map: OK/DOWN and UP open the
 /// info overlay; a second UP expands the transport row; long-OK/MENU open the
-/// quick-bar; LEFT/RIGHT are inert at bare playback; CH+/CH- zap directly; BACK
-/// at bare playback exits to the TV guide. The bare-playback keys route through
+/// quick-bar (whose slot cursor LEFT/RIGHT walks, OK activating it); LEFT/RIGHT
+/// are inert at bare playback; CH+/CH- zap directly; BACK at bare playback
+/// exits to the TV guide. The bare-playback keys route through
 /// ``PlayerKeymap``, whose defaults reproduce this map exactly. A key unbound in
 /// the active context yields `.nothing`.
 enum PlaybackKeyPolicy {
@@ -29,10 +30,7 @@ enum PlaybackKeyPolicy {
         case .zapInfo: return withinZap(key, keymap)
         case .channelMenu: return dismissalOnly(key, .backToPanel)
         case .pushed(_, let back): return dismissalOnly(key, .popTo(back))
-        // The quick bar's slots are focusable Buttons the tvOS focus engine owns
-        // (the pushed-card precedent), so only OK — delivered while the key layer
-        // still holds focus — and BACK reach the policy here.
-        case .quickBar: return key == .ok ? .openMultiview : dismissalOnly(key, .dismiss)
+        case .quickBar: return withinQuickBar(key)
         case .panel: return dismissalOnly(key, .dismiss)
         case .multiview: return withinMultiview(key)
         }

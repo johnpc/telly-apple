@@ -71,7 +71,7 @@ struct LivePlaybackStreamInfoTests {
                                       persistLastChannel: { _ in }, loadLastChannel: { nil },
                                       onExitToGuide: {})
         model.start()
-        model.onTouchLongPress()                      // finger held: long-OK
+        model.onLongPress()                           // finger held: long-OK
         #expect(model.overlay == .quickBar)
         clock += 400
         model.onTouch(.tap)                           // the same press lifting off
@@ -88,7 +88,7 @@ struct LivePlaybackStreamInfoTests {
                                       persistLastChannel: { _ in }, loadLastChannel: { nil },
                                       onExitToGuide: {})
         model.start()
-        model.onTouchLongPress()
+        model.onLongPress()
         clock += LivePlaybackModel.longPressGraceMs + 1
         model.onTouch(.tap)
         #expect(model.overlay == .none)               // the grace expired: a plain tap
@@ -99,7 +99,7 @@ struct LivePlaybackStreamInfoTests {
                                       persistLastChannel: { _ in }, loadLastChannel: { nil },
                                       onExitToGuide: {})
         model.start()
-        model.onTouchLongPress()
+        model.onLongPress()
         // CH± is inert while the quick-bar is up, so the swipe's delivery shows in
         // what it does to the pending release: it consumes it, and the NEXT tap is
         // therefore read as a real tap (it dismisses the bar) rather than swallowed.

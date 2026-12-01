@@ -5,13 +5,12 @@ import SwiftUI
 /// (below) rather than applied to the stage's ZStack — see that type for why.
 /// A long Select is the remote's long-OK: the keymap's default for that slot is
 /// the quick menu, so it is what opens the quick-bar on Apple TV (MENU there is
-/// `onExitCommand`, i.e. BACK, which leaves live playback). SwiftUI fires the
-/// long press at its threshold and the tap on release, so `longPressed` latches
-/// the long press and swallows the trailing tap. A transparent pass-through off
-/// tvOS, where taps/swipes/long-press are mapped by the screen.
+/// `onExitCommand`, i.e. BACK, which leaves live playback). The model decides
+/// what a press means — including swallowing the tap SwiftUI reports when a long
+/// press lifts (see `+Press`). A transparent pass-through off tvOS, where
+/// ``PlaybackTouchLayer`` maps taps, swipes and the long press instead.
 struct PlaybackKeyForwarder: ViewModifier {
     let model: LivePlaybackModel
-    @State private var longPressed = false
 
     func body(content: Content) -> some View {
         #if os(tvOS)
@@ -26,13 +25,10 @@ struct PlaybackKeyForwarder: ViewModifier {
                 @unknown default: break
                 }
             }
-            .onLongPressGesture(minimumDuration: 0.6) {
-                longPressed = true
-                _ = model.onKey(.longOk)
+            .onLongPressGesture(minimumDuration: PlaybackTouchLayer.longPressSeconds) {
+                model.onLongPress()
             }
-            .onTapGesture {
-                if longPressed { longPressed = false } else { _ = model.onKey(.ok) }
-            }
+            .onTapGesture { model.onSelect() }
             .onExitCommand { _ = model.onKey(.back) }
         #else
         content

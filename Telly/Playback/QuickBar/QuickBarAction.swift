@@ -31,4 +31,11 @@ enum QuickBarAction: CaseIterable, Equatable, Sendable {
         case .streamInfo: return "Stream info"
         }
     }
+
+    /// The slot `delta` steps away, wrapping — the remote's LEFT/RIGHT cursor.
+    func moved(by delta: Int) -> QuickBarAction {
+        let all = Self.allCases
+        let index = all.firstIndex(of: self) ?? 0
+        return all[((index + delta) % all.count + all.count) % all.count]
+    }
 }

@@ -31,6 +31,16 @@ struct QuickBarItemsTests {
         #expect(zero[6].label == "—")
     }
 
+    @Test func movedWalksTheSlotRingBothWaysAndWraps() {
+        #expect(QuickBarAction.multiview.moved(by: 1) == .pictureInPicture)
+        #expect(QuickBarAction.multiview.moved(by: -1) == .recordings)
+        #expect(QuickBarAction.streamInfo.moved(by: 1) == .search)
+        #expect(QuickBarAction.search.moved(by: -1) == .streamInfo)
+        // Two full turns and one step back from the first slot: still lands.
+        #expect(QuickBarAction.search.moved(by: -21) == .streamInfo)
+        #expect(QuickBarAction.multiview.moved(by: 0) == .multiview)
+    }
+
     @Test func syncAndSubtitlesFromCaller() {
         let items = QuickBarItems.items(video: nil, sync: "120 ms", subtitles: "English")
         #expect(items[7].label == "120 ms")

@@ -1,13 +1,18 @@
 import SwiftUI
 
-/// The fullscreen quick-bar: nine evenly-spaced icon+label slots over the shared
-/// ``BottomOverlayBar`` scrim, ported from the Android quick-bar. Labels come
-/// from the pure ``QuickBarItems`` (the four stream-derived slots read `video`);
-/// Slots are focusable Buttons, so the tvOS D-pad walks them and Select runs one
-/// (the pushed-card precedent); a phone taps them. On a compact iPhone the fixed
-/// slots overflow the screen, so there the row becomes a leading-aligned
-/// horizontal ScrollView (every slot reachable); tvOS and regular width keep the
-/// centred fixed row — a ScrollView on tvOS would break D-pad focus.
+/// The fullscreen quick-bar: the Android bar's nine evenly-spaced icon+label
+/// slots plus "Stream info", over the shared ``BottomOverlayBar`` scrim. Labels
+/// come from the pure ``QuickBarItems`` (the four stream-derived slots read
+/// `video`).
+///
+/// A phone taps a slot; Apple TV walks the `focused` cursor with LEFT/RIGHT and
+/// activates it with OK — the stage's key layer keeps the native focus (it
+/// swallows every arrow, so the engine could never reach a slot), exactly as the
+/// guide grid's single focus target drives its own cell cursor. On a compact
+/// iPhone the fixed slots overflow the screen, so there the row becomes a
+/// leading-aligned horizontal ScrollView (every slot reachable); tvOS and
+/// regular width keep the centred fixed row — a ScrollView on tvOS would break
+/// D-pad focus.
 struct QuickBarView: View {
     let video: VideoDetails?
     var subtitles = "Off"
@@ -16,6 +21,8 @@ struct QuickBarView: View {
     /// Called while the compact bar is being scrolled, so the host can keep the
     /// overlay alive instead of hiding it under the user's finger.
     var onScroll: () -> Void = {}
+    /// The slot the remote's cursor is on (nil on touch, where slots are tapped).
+    var focused: QuickBarAction?
     #if !os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -40,14 +47,26 @@ struct QuickBarView: View {
     private var row: some View {
         HStack(alignment: .top, spacing: 12) {
             ForEach(QuickBarItems.items(video: video, sync: sync, subtitles: subtitles), id: \.action) { item in
-                Button { onAction(item.action) } label: {
-                    QuickBarSlotView(symbol: icon(for: item.action), label: item.label)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("quickbar.\(item.action)")
-                .accessibilityLabel(item.label)
+                slot(item)
             }
         }
+    }
+
+    /// One slot. tvOS takes it out of the focus engine (`focusable(false)`): the
+    /// stage's key layer owns the arrows, and `focused` draws the cursor instead.
+    @ViewBuilder private func slot(_ item: QuickBarItem) -> some View {
+        let button = Button { onAction(item.action) } label: {
+            QuickBarSlotView(symbol: icon(for: item.action), label: item.label,
+                             focused: focused == item.action)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("quickbar.\(item.action)")
+        .accessibilityLabel(item.label)
+        #if os(tvOS)
+        button.focusable(false)
+        #else
+        button
+        #endif
     }
 
     private func icon(for action: QuickBarAction) -> String {
