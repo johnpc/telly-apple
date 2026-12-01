@@ -1,4 +1,5 @@
 import Testing
+import Foundation
 import GRDB
 @testable import Telly
 
@@ -32,14 +33,16 @@ struct PlaylistUpdaterTests {
 
     private func updater(_ store: PlaylistStore,
                          fetch: @escaping (String) async throws -> String) -> PlaylistUpdater {
-        PlaylistUpdater(fetch: fetch, store: store, now: { 100 })
+        PlaylistUpdater(loader: PlaylistLoader(fetch: { PlaylistFetchResponse(text: try await fetch($0)) },
+                                               now: { 100 }),
+                        store: store, now: { 100 })
     }
 
     @Test func updateReimportsAndReplacesChannels() async throws {
         let (_, store, channels) = try fixture()
         let id = try store.add(sourceUrl: good, playlist: M3uParser.parse(m3u(["A"])), name: nil, nowMs: 1)
         let up = updater(store) { [m3u] _ in m3u(["A", "B", "C"]) }
-        #expect(await up.update(good))
+        #expect(await up.update(good).succeeded)
         let rows = try channels.channels(playlistId: Int(id))
         #expect(rows.map(\.source.name) == ["A", "B", "C"])
     }
@@ -49,18 +52,39 @@ struct PlaylistUpdaterTests {
         let id = try store.add(sourceUrl: good, playlist: M3uParser.parse(m3u(["A"])), name: nil, nowMs: 1)
         try favorite("A", in: db)
         let up = updater(store) { [m3u] _ in m3u(["A", "B"]) }
-        #expect(await up.update(good))
+        #expect(await up.update(good).succeeded)
         let rows = try channels.channels(playlistId: Int(id))
         #expect(rows.first { $0.source.name == "A" }?.flags.favorite == true)
     }
 
-    @Test func fetchFailureReturnsFalseAndLeavesStoreUntouched() async throws {
+    @Test func fetchFailureReportsTypedCauseAndLeavesStoreUntouched() async throws {
         let (_, store, channels) = try fixture()
         let id = try store.add(sourceUrl: good, playlist: M3uParser.parse(m3u(["A", "B"])), name: nil, nowMs: 1)
-        let up = updater(store) { _ in throw FetchFailed() }
-        #expect(await up.update(good) == false)
+        let up = updater(store) { _ in throw URLError(.timedOut) }
+        #expect(await up.update(good) == .failed(.timedOut(elapsedMs: 0, bytesReceived: 0)))
         let rows = try channels.channels(playlistId: Int(id))
         #expect(rows.map(\.source.name) == ["A", "B"])
+    }
+
+    @Test func emptyPlaylistIsRejectedSoChannelsSurvive() async throws {
+        let (_, store, channels) = try fixture()
+        let id = try store.add(sourceUrl: good, playlist: M3uParser.parse(m3u(["A"])), name: nil, nowMs: 1)
+        let up = updater(store) { _ in "#EXTM3U\n" }
+        #expect(await up.update(good) == .failed(.noChannels))
+        #expect(try channels.channels(playlistId: Int(id)).count == 1)
+    }
+
+    @Test func everyResultIsRecorded() async throws {
+        let (_, store, _) = try fixture()
+        _ = try store.add(sourceUrl: good, playlist: M3uParser.parse(m3u(["A"])), name: nil, nowMs: 1)
+        final class Log { var entries: [(String, PlaylistUpdateResult)] = [] }
+        let log = Log()
+        var up = updater(store) { [m3u] _ in m3u(["A", "B"]) }
+        up.record = { log.entries.append(($0, $1)) }
+        _ = await up.update(good)
+        #expect(log.entries.count == 1)
+        #expect(log.entries[0].0 == good)
+        #expect(log.entries[0].1 == .updated(channels: 2))
     }
 
     @Test func updateReimportsAnXtreamPlaylistViaTheClientSeam() async throws {
@@ -80,11 +104,11 @@ struct PlaylistUpdaterTests {
             M3uChannel(title: "B", streamURL: creds.liveUrl(streamId: 2), tvgID: "b",
                        tvgName: nil, tvgLogo: nil, groupTitle: nil, catchup: nil,
                        catchupSource: nil, catchupDays: nil)]) }
-        #expect(await up.update(creds.apiUrl))
+        #expect(await up.update(creds.apiUrl).succeeded)
         #expect(try channels.channels(playlistId: Int(id)).map(\.source.name) == ["A", "B"])
     }
 
-    @Test func updateAllReturnsOnlySuccessfulUrls() async throws {
+    @Test func updateAllReturnsOneResultPerUrlInOrder() async throws {
         let (_, store, _) = try fixture()
         _ = try store.add(sourceUrl: good, playlist: M3uParser.parse(m3u(["A"])), name: nil, nowMs: 1)
         _ = try store.add(sourceUrl: bad, playlist: M3uParser.parse(m3u(["Z"])), name: nil, nowMs: 1)
@@ -92,6 +116,6 @@ struct PlaylistUpdaterTests {
             if url == good { return m3u(["A", "B"]) }
             throw FetchFailed()
         }
-        #expect(await up.updateAll([good, bad]) == [good])
+        #expect(await up.updateAll([good, bad]).map(\.succeeded) == [true, false])
     }
 }

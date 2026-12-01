@@ -20,8 +20,20 @@ enum PlaylistType: CaseIterable {
     var isAvailable: Bool { self == .m3u || self == .xtreamCodes }
 }
 
-/// User-visible wizard failures; the UI maps them to display strings.
-enum WizardError { case invalidURL, loadFailed, authFailed }
+/// User-visible wizard failures; the UI maps them to display strings. A load
+/// failure carries WHY (``PlaylistLoadFailure``) so the URL step can say
+/// "HTTP 403" or "blocked by App Transport Security" instead of "couldn't load".
+enum WizardError: Equatable {
+    case invalidURL
+    case loadFailed(PlaylistLoadFailure)
+    case authFailed
+
+    /// The typed cause when this is a load failure (the URL step's red line).
+    var loadFailure: PlaylistLoadFailure? {
+        if case let .loadFailed(failure) = self { return failure }
+        return nil
+    }
+}
 
 /// Immutable snapshot of the add-playlist wizard.
 struct WizardUiState: Equatable {

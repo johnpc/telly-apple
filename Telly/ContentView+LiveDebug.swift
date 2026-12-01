@@ -39,6 +39,7 @@ extension ContentView {
         case .multiviewPicker: model.debugPresentMultiviewPicker()
         case .trackAudio, .trackSubtitles:
             overlay.trackPicker.map { model.debugPresentTrackPicker($0) }
+        case .streamInfo: model.debugPresentStreamInfo()
         }
     }
 

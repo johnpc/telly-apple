@@ -42,6 +42,8 @@ struct LivePlaybackTransitionTests {
         Row(from: .zapInfo, key: .channelDown, to: .zapInfo),
         Row(from: .quickBar, key: .back, to: .none),
         Row(from: .quickBar, key: .ok, to: .multiview),
+        Row(from: .quickBar, key: .left, to: .quickBar),
+        Row(from: .pushed(.streamInfo, back: .quickBar), key: .back, to: .quickBar),
         Row(from: .panel, key: .back, to: .none),
         Row(from: .panel, key: .ok, to: .panel),
         Row(from: .channelMenu(channelId: 1), key: .back, to: .panel),
@@ -61,6 +63,19 @@ struct LivePlaybackTransitionTests {
         let m = model(startingAt: .none, exits: { exits += 1 })
         _ = m.onKey(.back)
         #expect(exits == 1 && m.overlay == .none)
+    }
+
+    @Test func rightFromMultiviewFocusThenOkOpensTheNextSlotNotMultiview() {
+        let m = model(startingAt: .quickBar)
+        _ = m.onKey(.right); _ = m.onKey(.right)      // Multiview → PiP → Video track
+        #expect(m.quickBarFocus == .resolution)
+        _ = m.onKey(.ok)
+        #expect(m.overlay == .pushed(.resizePicker, back: .quickBar))
+        _ = m.onKey(.back)
+        for _ in 0..<6 { _ = m.onKey(.left) }         // Video track → … → Search → wraps
+        #expect(m.quickBarFocus == .streamInfo)
+        _ = m.onKey(.ok)
+        #expect(m.overlay == .pushed(.streamInfo, back: .quickBar) && m.streamInfoActive)
     }
 
     @Test func multiviewIsOneSessionValueNotTwoFlags() {

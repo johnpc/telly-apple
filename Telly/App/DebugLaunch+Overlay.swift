@@ -9,7 +9,7 @@ extension DebugLaunch {
     enum Overlay: String, CaseIterable {
         case zap, info, transport, quickBar, panel
         case multiview, multiviewMenu, multiviewPicker
-        case trackAudio, trackSubtitles
+        case trackAudio, trackSubtitles, streamInfo
 
         /// The track picker a `track…` overlay opens; nil for every other layer.
         var trackPicker: TrackPickerKind? {

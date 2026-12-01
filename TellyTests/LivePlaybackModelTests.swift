@@ -81,8 +81,10 @@ struct LivePlaybackModelTests {
 
     @Test func unboundKeyReturnsFalseAndKeepsOverlay() {
         let model = Harness().makeModel(channels)
+        #expect(model.onKey(.right) == false)   // right is inert at bare playback (leftRight = .nothing)
+        #expect(model.overlay == .none)
         _ = model.onKey(.menu)
-        #expect(model.onKey(.right) == false)   // right is inert (leftRight = .nothing)
+        #expect(model.onKey(.up) == false)      // UP is unbound within the quick-bar
         #expect(model.overlay == .quickBar)
     }
 

@@ -24,6 +24,16 @@ struct SettingsSnapshotTests {
         #expect(kv.readInt("totallyUnknownKey") == nil)
     }
 
+    @Test func stringKeysRoundTripAsStrings() {
+        let kv = InMemoryKeyValueStore()
+        kv.writeString("MyPlayer/1.0", SettingsKey.userAgent.rawValue)
+        let map = SettingsSnapshot.snapshot(from: kv)
+        #expect(map[SettingsKey.userAgent.rawValue] == "MyPlayer/1.0")
+        let restored = InMemoryKeyValueStore()
+        SettingsSnapshot.restore(map, into: restored)
+        #expect(restored.readString(SettingsKey.userAgent.rawValue) == "MyPlayer/1.0")
+    }
+
     @Test func restoreIgnoresUncoercibleValues() {
         let kv = InMemoryKeyValueStore()
         SettingsSnapshot.restore([SettingsKey.epgRefreshHours.rawValue: "notanumber",

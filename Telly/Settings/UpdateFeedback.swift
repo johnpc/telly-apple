@@ -1,8 +1,9 @@
 import Foundation
 
-/// The terminal result of a user-triggered "update" action, carrying a short,
-/// non-technical message. Pure + `Equatable` so the feedback state machine and
-/// its message wording are unit-testable without touching the network.
+/// The terminal result of a user-triggered "update" action, carrying a short
+/// message. Pure + `Equatable` so the feedback state machine and its wording are
+/// unit-testable without touching the network. Failures name the cause (the
+/// typed ``PlaylistLoadFailure`` message) so a bug report can say what failed.
 enum UpdateOutcome: Equatable {
     case success(String)
     case failure(String)
@@ -10,16 +11,22 @@ enum UpdateOutcome: Equatable {
 
 extension UpdateOutcome {
     /// "Update All Playlists" wording: a failure only when there was something
-    /// to refresh yet nothing did; otherwise a channel-count confirmation.
-    static func forAll(succeeded: Int, total: Int, channelCount: Int) -> UpdateOutcome {
-        guard succeeded > 0 || total == 0 else { return .failure("Couldn’t update playlists") }
+    /// to refresh yet nothing did (naming the first cause); otherwise a count.
+    static func forAll(_ results: [PlaylistUpdateResult], channelCount: Int) -> UpdateOutcome {
+        let failures = results.compactMap(\.failure)
+        guard results.isEmpty || failures.count < results.count else {
+            return .failure("Couldn’t update playlists: \(failures[0].message)")
+        }
         return .success(channelsMessage(channelCount))
     }
 
     /// A single playlist's "Update Now" wording — its own channel count on
-    /// success, a clear failure otherwise.
-    static func forOne(succeeded: Bool, channelCount: Int) -> UpdateOutcome {
-        succeeded ? .success(channelsMessage(channelCount)) : .failure("Couldn’t update playlist")
+    /// success, the typed cause otherwise.
+    static func forOne(_ result: PlaylistUpdateResult, channelCount: Int) -> UpdateOutcome {
+        switch result {
+        case .updated: return .success(channelsMessage(channelCount))
+        case let .failed(failure): return .failure("Couldn’t update playlist: \(failure.message)")
+        }
     }
 
     private static func channelsMessage(_ count: Int) -> String {

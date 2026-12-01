@@ -4,8 +4,7 @@ import Foundation
 /// Android's `PlaylistExtraSettings` / `SettingsRowsPlaylists` key formats. Each
 /// key namespaces a scalar setting by the playlist's source URL (and, for group
 /// visibility, the group name) so multiple playlists keep independent settings
-/// in the flat `KeyValueStore`. The per-playlist User-Agent key is intentionally
-/// omitted on Apple (the store is Int/Bool-only; see plan §1.3).
+/// in the flat `KeyValueStore`.
 enum PlaylistSettingsKeys {
     /// Hours between auto-refreshes for the playlist at `url` (0 = None).
     static func updateIntervalKey(_ url: String) -> String { "playlist_update_interval:\(url)" }
@@ -15,6 +14,12 @@ enum PlaylistSettingsKeys {
 
     /// Whether the playlist at `url` is enabled (its channels visible).
     static func enabledKey(_ url: String) -> String { "playlist_enabled:\(url)" }
+
+    /// The per-playlist `User-Agent` override (blank = the global setting).
+    static func userAgentKey(_ url: String) -> String { "playlist_user_agent:\(url)" }
+
+    /// The persisted ``PlaylistHealth`` record (last refresh / EPG outcome).
+    static func healthKey(_ url: String) -> String { "playlist_health:\(url)" }
 
     /// Whether `group` within the playlist at `url` is enabled (visible).
     static func groupEnabledKey(_ url: String, group: String) -> String {

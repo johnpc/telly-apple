@@ -69,6 +69,7 @@ final class PlaylistsSettingsModel {
         settings.setUpdateInterval(url: new, settings.updateInterval(url: old))
         settings.setUpdateOnStart(url: new, settings.updateOnStart(url: old))
         settings.setEnabled(url: new, settings.enabled(url: old))
+        settings.setUserAgent(url: new, settings.backing.readString(PlaylistSettingsKeys.userAgentKey(old)) ?? "")
         for group in groups {
             settings.setGroupEnabled(url: new, group: group, settings.groupEnabled(url: old, group: group))
         }

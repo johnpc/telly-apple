@@ -5,7 +5,8 @@ import SwiftUI
 /// gated so a held frame shows no spinner. The shared ``ticking`` clock is the
 /// only timer; all decisions live in the model. tvOS forwards remote keys via
 /// `onKey` from ``PlaybackKeyLayer`` — a sibling of the overlays, not their
-/// parent (see its doc); iPhone/iPad map taps/swipes onto that same vocabulary (S7).
+/// parent (see its doc); iPhone/iPad map taps/swipes/long-press onto that same
+/// vocabulary (S7; a long press is the touch long-OK that opens the quick-bar).
 struct LivePlaybackScreen: View {
     @State var model: LivePlaybackModel
     /// Custom groups surfaced in the panel's group column, forwarded to
@@ -17,6 +18,8 @@ struct LivePlaybackScreen: View {
     /// Opens the guide overlay (touch platforms' affordance; tvOS uses BACK).
     let onGuide: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    /// A long press (the touch "long-OK") just fired: swallow the drag that ends with it.
+    @State private var longPressed = false
 
     init(model: LivePlaybackModel, customGroups: [CustomGroup] = [],
          hosted: Bool = false, onGuide: (() -> Void)? = nil) {
@@ -40,6 +43,7 @@ struct LivePlaybackScreen: View {
             multiviewPickerOverlay
             trackPickerOverlay
             resizePickerOverlay
+            streamInfoOverlay
             stateOverlay
             #if !os(tvOS)
             PlaybackCloseButton()
@@ -55,8 +59,13 @@ struct LivePlaybackScreen: View {
         }
         #if !os(tvOS)
         .gesture(DragGesture(minimumDistance: 0).onEnded { v in
+            if longPressed { longPressed = false; return }
             let g = TouchGesture.swipe(dx: v.translation.width, dy: v.translation.height)
             _ = model.onKey(TouchKeyMap.key(for: g, overlay: model.overlay))
+        })
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+            longPressed = true
+            _ = model.onKey(.longOk)
         })
         #endif
     }
@@ -76,22 +85,4 @@ struct LivePlaybackScreen: View {
         }
     }
     #endif
-
-    @ViewBuilder private var infoOverlay: some View {
-        switch model.overlay {
-        case .info:
-            InfoOverlayView(channel: model.current, nowNext: model.currentInfo,
-                            nowMs: model.now(), expanded: false)
-                .overlayTransition(reduceMotion: reduceMotion)
-        case .infoTransport:
-            InfoOverlayView(channel: model.current, nowNext: model.currentInfo,
-                            nowMs: model.now(), expanded: true,
-                            transportFocus: model.transportFocus,
-                            isPaused: model.engine.paused,
-                            onTransport: { model.tapTransport($0) })
-                .overlayTransition(reduceMotion: reduceMotion)
-        default:
-            EmptyView()
-        }
-    }
 }

@@ -20,6 +20,7 @@ enum StepDefinitions {
         registerSearch(r)
         registerPlayback(r)
         registerSettings(r)
+        registerDiagnostics(r)
         return r
     }
 

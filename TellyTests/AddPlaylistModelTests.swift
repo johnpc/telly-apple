@@ -1,4 +1,5 @@
 import Testing
+import Foundation
 @testable import Telly
 
 /// The add-playlist wizard state machine, driven against a fake fetcher and an
@@ -17,7 +18,8 @@ struct AddPlaylistModelTests {
         -> (AddPlaylistModel, PlaylistStore, ChannelStore) {
         let db = try AppDatabase.makeInMemory()
         let store = PlaylistStore(db: db)
-        let model = AddPlaylistModel(fetch: fetch, store: store, now: { 42 })
+        let model = AddPlaylistModel(fetch: { PlaylistFetchResponse(text: try await fetch($0)) },
+                                     store: store, now: { 42 })
         return (model, store, ChannelStore(db: db))
     }
 
@@ -50,12 +52,20 @@ struct AddPlaylistModelTests {
         #expect(model.state.channelCount == 2)
     }
 
-    @Test func fetchFailureReturnsToUrlStepWithError() async throws {
-        let (model, _, _) = try make { _ in throw Boom() }
+    @Test func fetchFailureReturnsToUrlStepWithTypedError() async throws {
+        let (model, _, _) = try make { _ in throw URLError(.cannotFindHost) }
         model.setUrl("http://host.tv/list.m3u")
         await model.submitUrl()
         #expect(model.state.step == .urlEntry)
-        #expect(model.state.error == .loadFailed)
+        #expect(model.state.error == .loadFailed(.unreachable))
+        #expect(model.state.error?.loadFailure?.message == "Couldn’t reach the server (DNS or connection failed)")
+    }
+
+    @Test func htmlBodyIsReportedAsNotAPlaylist() async throws {
+        let (model, _, _) = try make { _ in "<html><body>Login</body></html>" }
+        model.setUrl("http://host.tv/list.m3u")
+        await model.submitUrl()
+        #expect(model.state.error == .loadFailed(.notAPlaylist(contentType: nil, firstLine: "<html><body>Login</body></html>")))
     }
 
     @Test func stalledFetchTimesOutToLoadFailed() async throws {
@@ -63,12 +73,12 @@ struct AddPlaylistModelTests {
         // the deadline wins and `submitUrl` surfaces `.loadFailed` (URL-step Retry).
         let db = try AppDatabase.makeInMemory()
         let model = AddPlaylistModel(
-            fetch: { _ in try await Task.sleep(nanoseconds: 5_000_000_000); return "" },
+            fetch: { _ in try await Task.sleep(nanoseconds: 5_000_000_000); return PlaylistFetchResponse(text: "") },
             store: PlaylistStore(db: db), now: { 42 }, sleep: { _ in })
         model.setUrl("http://host.tv/list.m3u")
         await model.submitUrl()
         #expect(model.state.step == .urlEntry)
-        #expect(model.state.error == .loadFailed)
+        #expect(model.state.error == .loadFailed(.timedOut(elapsedMs: 0, bytesReceived: 0)))
     }
 
     @Test func confirmPrefillsTheEpgUrlFromUrlTvg() async throws {
@@ -142,7 +152,7 @@ struct AddPlaylistModelTests {
         // instant no-op sleep here would race the operation instead (and did --
         // see stalledFetchTimesOutToLoadFailed above for where that override
         // actually belongs: paired with a deliberately slow mock operation).
-        return (AddPlaylistModel(fetch: { _ in "" }, store: store, now: { 42 },
+        return (AddPlaylistModel(fetch: { _ in PlaylistFetchResponse(text: "") }, store: store, now: { 42 },
                                  xtream: xtream), store)
     }
 

@@ -11,9 +11,11 @@ final class AddPlaylistModel {
     /// Internal setter so the step mutators in `+Back`/`+Xtream` advance it.
     var state = WizardUiState()
 
-    /// The fetch may not outrun this bound — a stall fails into `.loadFailed`.
-    static let fetchTimeoutMs = 25_000
-    private let fetch: (String) async throws -> String
+    /// Whole-import bound (the fetcher's own 25 s idle timeout catches stalls);
+    /// a multi-MB Xtream playlist on a slow link legitimately takes minutes.
+    static let fetchTimeoutMs = 300_000
+    /// The shared fetch → inspect → parse path (typed failures, bounded fetch).
+    let loader: PlaylistLoader
     private let store: PlaylistStore
     private let now: () -> Int64
     /// Injected timeout clock (deterministic in tests); internal so `+Xtream` reuses it.
@@ -25,40 +27,32 @@ final class AddPlaylistModel {
     /// The source URL the playlist persists under (M3U URL or Xtream `apiUrl`).
     var importSourceUrl = ""
 
-    init(fetch: @escaping (String) async throws -> String, store: PlaylistStore,
+    init(fetch: @escaping PlaylistFetch, store: PlaylistStore,
          now: @escaping () -> Int64,
          sleep: @escaping @Sendable (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) },
          xtream: @escaping @Sendable (XtreamCredentials) async throws -> M3uPlaylist
             = { _ in throw XtreamError.unauthorized }) {
-        self.fetch = fetch
+        loader = PlaylistLoader(fetch: fetch, now: now, timeoutMs: Self.fetchTimeoutMs, sleep: sleep)
         self.store = store
         self.now = now
         self.sleep = sleep
         self.xtream = xtream
     }
 
-    /// Validates the URL (http/https only), then fetches + parses it.
+    /// Validates the URL (http/https only), then loads it; a failure returns to
+    /// the URL step carrying the typed cause.
     func submitUrl() async {
         let url = state.url.trimmed
         guard HttpUrl.isValid(url) else { state.error = .invalidURL; return }
         state.step = .processing
         state.error = nil
-        do {
-            let playlist = M3uParser.parse(try await load(url))
-            guard state.step == .processing else { return }  // a BACK abandoned it
-            showProcessed(url, playlist)
-        } catch {
+        let outcome = await loader.load(url)
+        guard state.step == .processing else { return }  // a BACK abandoned it
+        switch outcome {
+        case let .loaded(loaded): showProcessed(url, loaded.playlist)
+        case .rejected, .failed:
             state.step = .urlEntry
-            state.error = .loadFailed
-        }
-    }
-
-    /// Fetches `url`, bounded by ``fetchTimeoutMs`` so a stalled request throws a
-    /// `TimeoutError` (caught by `submitUrl` as `.loadFailed`) rather than hanging.
-    private func load(_ url: String) async throws -> String {
-        let fetch = self.fetch
-        return try await withTimeout(milliseconds: Self.fetchTimeoutMs, sleep: sleep) {
-            try await fetch(url)
+            state.error = outcome.failure.map(WizardError.loadFailed)
         }
     }
 

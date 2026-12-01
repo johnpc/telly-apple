@@ -51,6 +51,7 @@ extension LivePlaybackModel {
         case .subtitles: openTrackPicker(.subtitles)
         case .latency: openTrackPicker(.sync)
         case .resolution: openResizePicker()
+        case .streamInfo: openStreamInfo()
         default: break
         }
     }

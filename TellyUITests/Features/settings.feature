@@ -24,3 +24,11 @@ Feature: Settings
     When I close the player
     And I open Settings
     Then I should see the settings section "General"
+
+  Scenario: Testing a playlist shows a diagnostics report
+    Given the demo playlist is installed
+    When I open Settings
+    And I open the playlist "Demo"
+    And I test the playlist
+    Then I should see the diagnostics result "Playlist OK"
+    And I should see the diagnostics report

@@ -18,6 +18,8 @@ struct EpgRefresher {
     var customSources: (String) -> [String] = { _ in [] }
     /// Non-fatal diagnostics sink for a failed source (default: no-op).
     var warn: (String) -> Void = { _ in }
+    /// Per-playlist outcome hook (the ``PlaylistHealthStore`` seam; default no-op).
+    var status: (String, EpgRefreshOutcome) -> Void = { _, _ in }
     /// Millis between refreshes; 0 disables interval refresh. From the settings
     /// store via `AppEnvironment`; the memberwise default keeps call sites intact.
     var intervalMs = RefreshScheduler.defaultIntervalMs
@@ -60,19 +62,23 @@ struct EpgRefresher {
     private func refresh(_ playlist: PlaylistEntity, nowMs: Int) async {
         let sources = sources(for: playlist)
         guard !sources.isEmpty else { return }
-        var anySucceeded = false
+        var succeeded = 0
+        var lastError = ""
         for source in sources {
             do {
                 let document = try await download(source)
                 try programStore.upsertReplacing(document: document, keepDescriptions: keepDescriptions)
-                anySucceeded = true
+                succeeded += 1
             } catch {
-                warn("EPG source failed \(source): \(error)")
+                lastError = PlaylistLoadFailure.from(error).message
+                warn("EPG source failed \(source): \(lastError)")
             }
         }
-        if anySucceeded, let id = playlist.id {
+        if succeeded > 0, let id = playlist.id {
             try? playlistStore.markEpgUpdated(id: id, nowMs: Int64(nowMs))
         }
+        status(playlist.url, succeeded > 0 ? .updated(sources: succeeded, atMs: Int64(nowMs))
+                                           : .failed(lastError, atMs: Int64(nowMs)))
     }
 
     /// The ordered source URLs for a playlist: its `epgUrl` then custom sources.

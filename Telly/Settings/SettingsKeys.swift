@@ -18,6 +18,8 @@ enum SettingsKey: String, CaseIterable {
     case resizeMode
     case channelSort
     case bufferSize
+    /// The global `User-Agent` for playlist / guide / stream requests (a String).
+    case userAgent
 }
 
 /// Factory-fresh values used until the user changes a setting, plus the choice

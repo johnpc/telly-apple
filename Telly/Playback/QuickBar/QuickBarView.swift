@@ -3,7 +3,7 @@ import SwiftUI
 /// The fullscreen quick-bar: nine evenly-spaced icon+label slots over the shared
 /// ``BottomOverlayBar`` scrim, ported from the Android quick-bar. Labels come
 /// from the pure ``QuickBarItems`` (the four stream-derived slots read `video`);
-/// OK-activation and d-pad focus are a later slice. On a compact iPhone the fixed
+/// The remote walks `focused` with LEFT/RIGHT and OK runs it. On a compact iPhone the fixed
 /// slots overflow the screen, so there the row becomes a leading-aligned
 /// horizontal ScrollView (every slot reachable); tvOS and regular width keep the
 /// centred fixed row — a ScrollView on tvOS would break D-pad focus.
@@ -12,6 +12,8 @@ struct QuickBarView: View {
     var subtitles = "Off"
     var sync = "0 ms"
     var onAction: (QuickBarAction) -> Void = { _ in }
+    /// The slot the remote has focused (nil on touch, where slots are tapped).
+    var focused: QuickBarAction?
     #if !os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -36,9 +38,12 @@ struct QuickBarView: View {
         HStack(alignment: .top, spacing: 12) {
             ForEach(QuickBarItems.items(video: video, sync: sync, subtitles: subtitles), id: \.action) { item in
                 Button { onAction(item.action) } label: {
-                    QuickBarSlotView(symbol: icon(for: item.action), label: item.label)
+                    QuickBarSlotView(symbol: icon(for: item.action), label: item.label,
+                                     highlighted: focused == item.action)
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("quickbar.\(item.action)")
+                .accessibilityLabel(item.label)
             }
         }
     }
@@ -52,6 +57,6 @@ struct QuickBarView: View {
         .recordings: "record.circle", .multiview: "rectangle.split.2x2",
         .pictureInPicture: "pip", .resolution: "4k.tv",
         .audio: "speaker.wave.2.fill", .latency: "timer",
-        .subtitles: "captions.bubble",
+        .subtitles: "captions.bubble", .streamInfo: "waveform.path.ecg",
     ]
 }

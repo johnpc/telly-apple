@@ -3,12 +3,10 @@ import Foundation
 /// The live-playback orchestrator: ONE ``LiveSession`` value (single-stream overlay
 /// machine, or multiview) plus the pure timed cores (``PendingZap`` /
 /// ``ZapKeepFrame`` / ``ChannelZapper`` / ``PlaybackKeyPolicy``) over a real
-/// ``PlayerEngine`` and a channel snapshot.
-/// A thin `@MainActor @Observable` state holder ticked by the SwiftUI screen's
-/// timer — NOT a coroutine host. All decision logic lives here (unit-tested);
-/// the screen only renders `overlay`/`current`/`holdsLastFrame` and forwards
-/// keys through ``onKey(_:)``. The `now`/`persist`/`load`/`exit` seams are the
-/// Apple mirror of Android's injected clock and repository dependencies.
+/// ``PlayerEngine`` and a channel snapshot. A thin `@MainActor @Observable` state
+/// holder ticked by the SwiftUI screen's timer — NOT a coroutine host. All
+/// decision logic lives here (unit-tested); the screen only renders
+/// `overlay`/`current`/`holdsLastFrame` and forwards keys through ``onKey(_:)``.
 @MainActor
 @Observable
 final class LivePlaybackModel {
@@ -23,38 +21,39 @@ final class LivePlaybackModel {
     /// Tuned channel; `internal` setter for the `+Tune` sibling.
     var current: ChannelEntity?
     /// The current video resize / aspect-ratio mode, applied on start / tune.
-    /// (Which picker card is up lives in ``overlay`` as ``PushedSheet`` — not here.)
     var resizeMode: ResizeMode
     let persistResizeMode: (ResizeMode) -> Void
     /// Set by the search quick-bar slot; the screen presents the search cover.
     var searchRequested = false
     /// Builds the search screen's model for that cover (nil in unit tests).
     let makeSearchModel: (@MainActor () -> SearchModel)?
-
     /// Which live-transport control the expanded `.infoTransport` row has focused.
     var transportFocus: LiveTransportButton = .playPause
+    /// Which quick-bar slot the remote has focused (Multiview first, so a bare OK
+    /// on the quick-bar still enters multiview as documented).
+    var quickBarFocus: QuickBarAction = .multiview
+    /// The engine stats the stream-info card shows, refreshed on the tick (`+StreamInfo`).
+    var liveStats = PlaybackStats()
+    /// The channel play in progress and where a finished one is recorded.
+    var currentSession: PlaybackSessionSummary?
+    var recordSession: (PlaybackSessionSummary) -> Void = { _ in }
     var pendingZap = PendingZap()
     var keepFrame = ZapKeepFrame()
     let keymap: PlayerKeymap
     let timeouts: PanelTimeouts
-
     let now: () -> Int
     let persistLastChannel: (Int) -> Void
     let loadLastChannel: () -> Int?
     /// The channel the stage was opened ON (a tapped row); nil restores the last-watched.
     let initialChannelId: Int?
     let onExitToGuide: () -> Void
-    /// Now/next feed for the info overlay, keyed off the tuned channel. Defaults
-    /// to no data so existing call sites/tests compile; wired to `GuideEpgStore`
-    /// in `AppEnvironment`.
+    /// Now/next feed for the info overlay (wired to `GuideEpgStore`; no data by default).
     let nowNext: (ChannelEntity) -> NowNext?
 
     #if DEBUG
-    /// Screenshot-only override so the tvOS overlay proof holds the black stage
-    /// (no buffering spinner) while the pinned zap overlay is captured.
+    /// Screenshot-only: hold the black stage (no spinner) under a pinned overlay.
     var debugHoldFrame = false
-    /// Screenshot-only canned track snapshot feeding the picker without a decoded
-    /// live stream (the live engine has no tracks under a fixture playlist).
+    /// Screenshot-only canned track snapshot feeding the picker without a decoded stream.
     var debugSnapshot: TrackSnapshot?
     #endif
 
@@ -95,6 +94,7 @@ final class LivePlaybackModel {
         guard let channel = current else { return }
         engine.load(channel.source.streamUrl, isLive: true)
         engine.setResizeMode(resizeMode)
+        beginSession(channel)
         persistLastChannel(channel.id)
     }
 }

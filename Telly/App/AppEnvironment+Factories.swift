@@ -9,11 +9,14 @@ extension AppEnvironment {
     /// The EPG refresh orchestrator over the real downloader and wall clock,
     /// its cadence/retention threaded from the current settings.
     func makeEpgRefresher() -> EpgRefresher {
-        EpgRefresher(playlistStore: playlistStore, programStore: programStore,
-                     download: { try await EpgDownloader().download(epgUrl: $0) },
-                     now: { Int(Date().timeIntervalSince1970 * 1_000) },
-                     customSources: { [epgSourceStore] in ((try? epgSourceStore.forPlaylist($0)) ?? []).map(\.url) },
-                     intervalMs: settings.epgRefreshIntervalMs, keepPastMs: settings.epgKeepPastMs)
+        let health = PlaylistHealthStore(store: settings.backing)
+        return EpgRefresher(
+            playlistStore: playlistStore, programStore: programStore,
+            download: { try await EpgDownloader().download(epgUrl: $0) },
+            now: { Int(Date().timeIntervalSince1970 * 1_000) },
+            customSources: { [epgSourceStore] in ((try? epgSourceStore.forPlaylist($0)) ?? []).map(\.url) },
+            status: health.recordEpg,
+            intervalMs: settings.epgRefreshIntervalMs, keepPastMs: settings.epgKeepPastMs)
     }
 
     /// Launch hook: refresh any stale guide data, then republish the feed.
@@ -34,7 +37,9 @@ extension AppEnvironment {
     /// the injected store's "Buffer size" setting (read at mint time, so a
     /// changed pick applies on the next tune). Bare `VLCKitPlayerEngine()`
     /// mints elsewhere default to the same persisted setting.
-    func makeEngine() -> VLCKitPlayerEngine { VLCKitPlayerEngine(buffer: settings.bufferSize) }
+    func makeEngine() -> VLCKitPlayerEngine {
+        VLCKitPlayerEngine(buffer: settings.bufferSize, userAgent: settings.userAgent(url: ""))
+    }
 
     /// The recently-watched screen's observable state over the watch-history
     /// and channel stores.
@@ -67,7 +72,8 @@ extension AppEnvironment {
         let key = "lastChannelId"
         let defaults = UserDefaults.standard
         let channels = settings.channelSort.sorted(filteredVisibleChannels())
-        return LivePlaybackModel(
+        let sessions = PlaybackSessionStore(store: settings.backing)
+        let model = LivePlaybackModel(
             engine: engine,
             channels: channels,
             makeEngine: tileEngine,
@@ -87,5 +93,7 @@ extension AppEnvironment {
             resizeMode: settings.resizeMode,
             persistResizeMode: { [settings] mode in settings.resizeMode = mode },
             makeSearchModel: makeSearchModel)
+        model.recordSession = sessions.save
+        return model
     }
 }

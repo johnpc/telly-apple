@@ -11,6 +11,7 @@ extension LivePlaybackModel {
         keepFrame.onZapTune(at: now())
         engine.load(channel.source.streamUrl, isLive: true)
         engine.setResizeMode(resizeMode)
+        beginSession(channel)
         persistLastChannel(channel.id)
     }
 
@@ -21,6 +22,7 @@ extension LivePlaybackModel {
         if let delta = pendingZap.resolve(at: now()) { performZap(delta) }
         if engine.state == .reconnecting { keepFrame.onReconnect(at: now()) }
         if engine.state == .playing { keepFrame.onPlaying() }
+        refreshStreamInfo()
     }
 
     /// Show the compact zap overlay, auto-hiding after the zap timeout.
@@ -37,6 +39,7 @@ extension LivePlaybackModel {
 
     /// Tear the engine down when the screen goes away.
     func close() {
+        endSession()
         engine.stop()
         engine.release()
     }

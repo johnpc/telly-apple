@@ -14,6 +14,8 @@ final class FakePlayerEngine: PlayerEngine {
     var positionMs = 0
     var durationMs = 0
     var tracks: TrackFacade = NoTracks()
+    /// Settable so stream-info / session tests drive the stats the overlay shows.
+    var stats = PlaybackStats()
 
     private(set) var loaded: [String] = []
     private(set) var loadedLive: [Bool] = []

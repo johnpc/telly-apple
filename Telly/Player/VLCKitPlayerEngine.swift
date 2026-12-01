@@ -19,8 +19,12 @@ final class VLCKitPlayerEngine: PlayerEngine {
     let player = VLCMediaPlayer()
     private let proxy = VlcDelegateProxy()
     var reducer = PlaybackReducer()
+    /// Lifecycle statistics (first frame, stalls, last error) — pure, fed below.
+    var tracker = PlaybackStatsTracker()
     var retry: Task<Void, Never>?
     let buffer: BufferSize
+    /// The HTTP `User-Agent` libVLC sends for every stream (`+Lifecycle`).
+    let userAgent: String
     /// libVLC `stop()`s still running on `control` (see `+Lifecycle`). While one is
     /// in flight the main actor must not call a libVLC getter that takes the input
     /// lock (tracks, time, seekable, video size, vout geometry): `stop()` holds that
@@ -38,12 +42,13 @@ final class VLCKitPlayerEngine: PlayerEngine {
     /// libVLC is thread-safe; only the `drawable` (a UIView) stays on main.
     let control = DispatchQueue(label: "com.johncorser.telly.vlc-control", qos: .userInitiated)
 
-    /// `buffer` falls back to the persisted setting at mint time (`nil`), so
-    /// EVERY engine (live, multiview tiles, VOD, catch-up) honors the user's
-    /// "Buffer size" pick; the composition root passes its injected store's
-    /// value explicitly. A changed setting applies on the next engine mint.
-    init(buffer: BufferSize? = nil) {
+    /// `buffer` / `userAgent` fall back to the persisted settings at mint time
+    /// (`nil`), so EVERY engine (live, multiview tiles, VOD, catch-up) honors the
+    /// user's picks; the composition root passes its injected store's values
+    /// explicitly. A changed setting applies on the next engine mint.
+    init(buffer: BufferSize? = nil, userAgent: String? = nil) {
         self.buffer = buffer ?? SettingsStore.standard.bufferSize
+        self.userAgent = userAgent ?? SettingsStore.standard.userAgent(url: "")
         proxy.onStateChange = { [weak self] in self?.onStateChange() }
         player.delegate = proxy
     }
@@ -66,6 +71,7 @@ final class VLCKitPlayerEngine: PlayerEngine {
         }
         if let effect = reducer.onVlcState(vlc) { perform(effect) }
         state = reducer.state
+        tracker.observe(state, atMs: Int(Date().timeIntervalSince1970 * 1_000))
     }
 
     private func perform(_ effect: PlaybackReducer.ErrorEffect) {

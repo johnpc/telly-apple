@@ -31,6 +31,12 @@ extension LivePlaybackModel {
         setOverlay(.quickBar)
     }
 
+    /// Pin the stream-info card open over the quick-bar — `-tellyOverlay streamInfo`.
+    func debugPresentStreamInfo() {
+        debugHoldFrame = true
+        openStreamInfo()
+    }
+
     /// Pin the channel panel open — `-tellyOverlay panel`.
     func debugPresentPanelOverlay() {
         debugHoldFrame = true

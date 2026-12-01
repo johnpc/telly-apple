@@ -1,4 +1,5 @@
 import Testing
+import Foundation
 import GRDB
 @testable import Telly
 
@@ -42,11 +43,17 @@ struct PlaylistsSettingsModelTests {
         let settings = SettingsStore(backing: InMemoryKeyValueStore())
         var count = 0
         let epg = Counter()
+        let lifted: PlaylistFetch = { PlaylistFetchResponse(text: try await fetch($0)) }
+        // Wired exactly as `AppEnvironment.makePlaylistUpdater` does, so the
+        // health record the detail pane reads back is the real one.
+        let health = PlaylistHealthStore(store: settings.backing)
+        var updater = PlaylistUpdater(loader: PlaylistLoader(fetch: lifted, now: { 1 }), store: store, now: { 1 })
+        updater.record = { health.recordPlaylist($0, $1, atMs: 1) }
         let model = PlaylistsSettingsModel(
             playlistStore: store, epgSourceStore: epgStore, channelStore: channels,
             settings: settings,
-            updater: PlaylistUpdater(fetch: fetch, store: store, now: { 1 }),
-            makeAddModel: { AddPlaylistModel(fetch: fetch, store: store, now: { 1 }) },
+            updater: updater,
+            makeAddModel: { AddPlaylistModel(fetch: lifted, store: store, now: { 1 }) },
             refreshEpg: { epg.value += 1 }, reload: { count += 1 })
         return Rig(model: model, store: store, epgStore: epgStore, channels: channels,
                    settings: settings, reloads: { count }, epgRefreshes: { epg.value })
@@ -85,18 +92,48 @@ struct PlaylistsSettingsModelTests {
     }
 
     @Test func updateNowFailureReportsAndKeepsStoredCopy() async throws {
-        struct Boom: Error {}
-        let r = try rig(fetch: { _ in throw Boom() })
+        let r = try rig(fetch: { _ in throw PlaylistLoadFailure.httpStatus(403) })
         let id = try seedA(r, names: ["A", "B"])   // seeded before the failing fetch
-        #expect(await r.model.updateNow(a) == .failure("Couldn’t update playlist"))
+        #expect(await r.model.updateNow(a)
+            == .failure("Couldn’t update playlist: HTTP 403 (access denied — check username/password)"))
         #expect(try r.channels.channels(playlistId: Int(id)).count == 2)   // intact
     }
 
     @Test func updateAllFailureReportsWhenNothingRefreshes() async throws {
-        struct Boom: Error {}
-        let r = try rig(fetch: { _ in throw Boom() })
+        let r = try rig(fetch: { _ in throw URLError(.secureConnectionFailed) })
         try seedA(r)
-        #expect(await r.model.updateAll() == .failure("Couldn’t update playlists"))
+        #expect(await r.model.updateAll()
+            == .failure("Couldn’t update playlists: Secure connection failed (TLS certificate problem)"))
+        #expect(r.model.health(for: a).playlist == .failed(.tls, atMs: 1))
+    }
+
+    @Test func successfulUpdateIsRecordedInHealth() async throws {
+        let r = try rig(fetch: { _ in Self.m3u(["A", "B"]) })
+        try seedA(r)
+        await r.model.updateNow(a)
+        #expect(r.model.health(for: a).playlist == .updated(channels: 2, atMs: 1))
+    }
+
+    @Test func userAgentOverrideRoundTripsAndMigratesWithUrlChange() throws {
+        let r = try rig()
+        try seedA(r)
+        #expect(r.model.userAgentOverride(for: a) == "")
+        r.model.setUserAgentOverride(for: a, "MyPlayer/1.0")
+        #expect(r.model.userAgentOverride(for: a) == "MyPlayer/1.0")
+        #expect(r.settings.userAgent(url: a) == "MyPlayer/1.0")
+        #expect(r.model.changeUrl(old: a, new: b))
+        #expect(r.model.userAgentOverride(for: b) == "MyPlayer/1.0")
+        #expect(r.settings.userAgent(url: a) == UserAgentSetting.defaultValue)
+    }
+
+    @Test func diagnosticsModelProbesThroughTheUpdaterLoader() async throws {
+        let r = try rig(fetch: { _ in Self.m3u(["A", "B", "C"]) })
+        try seedA(r)
+        let diagnostics = r.model.makeDiagnosticsModel()
+        await diagnostics.run(a)
+        #expect(diagnostics.result?.outcome.probe?.channelCount == 3)
+        #expect(diagnostics.result?.userAgent == UserAgentSetting.defaultValue)
+        #expect(diagnostics.report.contains("Channels parsed: 3"))
     }
 
     @Test func refreshEpgNowReportsSuccess() async throws {
