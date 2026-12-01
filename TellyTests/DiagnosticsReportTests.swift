@@ -80,6 +80,9 @@ struct DiagnosticsReportTests {
         let failed = input(.failed(.httpStatus(401))).rows
         #expect(failed[0].value == "HTTP 401 (access denied — check username/password)")
         #expect(failed[1...].allSatisfy { $0.value == "—" })
-        #expect(failed.map(\.id) == failed.map(\.label))
+        // `key` is the row's identity AND its accessibility identifier suffix.
+        #expect(failed.map(\.id) == failed.map(\.key))
+        #expect(failed.map(\.key) == ["result", "status", "contentType", "bytes",
+                                      "elapsed", "channels", "groups"])
     }
 }

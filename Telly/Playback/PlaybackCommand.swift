@@ -42,10 +42,6 @@ enum PlaybackCommand: Equatable, Sendable {
     case moveTransportFocus(Int)
     /// Activate the focused live-transport control (its own command runs).
     case activateTransport
-    /// Move the focused quick-bar slot one step (-1 left, +1 right, wrapping).
-    case moveQuickBarFocus(Int)
-    /// Activate the focused quick-bar slot (its ``QuickBarAction`` runs).
-    case activateQuickBar
     /// The key is unbound in this context: do nothing.
     case nothing
 }

@@ -17,15 +17,6 @@ struct QuickBarItemsTests {
         ])
     }
 
-    @Test func movedWrapsAroundTheSlotRing() {
-        #expect(QuickBarAction.multiview.moved(by: 1) == .pictureInPicture)
-        #expect(QuickBarAction.multiview.moved(by: -1) == .recordings)
-        #expect(QuickBarAction.streamInfo.moved(by: 1) == .search)
-        #expect(QuickBarAction.search.moved(by: -1) == .streamInfo)
-        #expect(QuickBarAction.multiview.moved(by: 6) == .streamInfo)
-        #expect(QuickBarAction.search.moved(by: -21) == .subtitles)   // many turns still land
-    }
-
     @Test func stereoAndSurround() {
         #expect(QuickBarItems.items(video: video(1920, 1080, audio: 2))[6].label == "Stereo")
         #expect(QuickBarItems.items(video: video(1920, 1080, audio: 6))[6].label == "Surround")

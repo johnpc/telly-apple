@@ -86,6 +86,7 @@ struct LivePlaybackModelTests {
         _ = model.onKey(.menu)
         #expect(model.onKey(.up) == false)      // UP is unbound within the quick-bar
         #expect(model.overlay == .quickBar)
+        #expect(model.onKey(.left) == false)    // the focus engine owns the slots there
     }
 
     @Test func executeCoversRemainingArms() {

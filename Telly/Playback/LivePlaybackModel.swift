@@ -29,11 +29,11 @@ final class LivePlaybackModel {
     let makeSearchModel: (@MainActor () -> SearchModel)?
     /// Which live-transport control the expanded `.infoTransport` row has focused.
     var transportFocus: LiveTransportButton = .playPause
-    /// Which quick-bar slot the remote has focused (Multiview first, so a bare OK
-    /// on the quick-bar still enters multiview as documented).
-    var quickBarFocus: QuickBarAction = .multiview
     /// The engine stats the stream-info card shows, refreshed on the tick (`+StreamInfo`).
     var liveStats = PlaybackStats()
+    /// When a touch long-press last fired, so its own release is not read as a
+    /// tap (`+Touch`); nil once consumed or expired.
+    var longPressedAtMs: Int?
     /// The channel play in progress and where a finished one is recorded.
     var currentSession: PlaybackSessionSummary?
     var recordSession: (PlaybackSessionSummary) -> Void = { _ in }

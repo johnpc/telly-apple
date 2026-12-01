@@ -61,4 +61,56 @@ struct LivePlaybackStreamInfoTests {
         #expect(DebugVodEngine(positionMs: 0, durationMs: 1).stats == PlaybackStats())
         #endif
     }
+
+    // MARK: - Touch input (the long press that opens the quick-bar)
+
+    @Test func longPressOpensTheQuickBarAndItsOwnReleaseIsNotATap() {
+        let engine = FakePlayerEngine()
+        var clock = 0
+        let model = LivePlaybackModel(engine: engine, channels: [ch(1)], now: { clock },
+                                      persistLastChannel: { _ in }, loadLastChannel: { nil },
+                                      onExitToGuide: {})
+        model.start()
+        model.onTouchLongPress()                      // finger held: long-OK
+        #expect(model.overlay == .quickBar)
+        clock += 400
+        model.onTouch(.tap)                           // the same press lifting off
+        #expect(model.overlay == .quickBar)           // swallowed, the bar stays
+        clock += 400
+        model.onTouch(.tap)                           // a real tap afterwards
+        #expect(model.overlay == .none)               // dismisses the bar
+    }
+
+    @Test func aTapLongAfterAPressIsNeverSwallowed() {
+        let engine = FakePlayerEngine()
+        var clock = 0
+        let model = LivePlaybackModel(engine: engine, channels: [ch(1)], now: { clock },
+                                      persistLastChannel: { _ in }, loadLastChannel: { nil },
+                                      onExitToGuide: {})
+        model.start()
+        model.onTouchLongPress()
+        clock += LivePlaybackModel.longPressGraceMs + 1
+        model.onTouch(.tap)
+        #expect(model.overlay == .none)               // the grace expired: a plain tap
+    }
+
+    @Test func swipesAreDeliveredEvenInsideTheGrace() {
+        let engine = FakePlayerEngine()
+        let model = LivePlaybackModel(engine: engine, channels: [ch(1), ch(2)], now: { 0 },
+                                      persistLastChannel: { _ in }, loadLastChannel: { nil },
+                                      onExitToGuide: {})
+        model.start()
+        model.onTouchLongPress()
+        model.onTouch(.swipeUp)                       // a zap, not the press's release
+        #expect(model.overlay == .zapInfo)
+    }
+
+    @Test func aTapOnBarePlaybackRaisesInfoThroughTheTouchMap() {
+        let model = LivePlaybackModel(engine: FakePlayerEngine(), channels: [ch(1)], now: { 0 },
+                                      persistLastChannel: { _ in }, loadLastChannel: { nil },
+                                      onExitToGuide: {})
+        model.start()
+        model.onTouch(.tap)
+        #expect(model.overlay == .info)
+    }
 }

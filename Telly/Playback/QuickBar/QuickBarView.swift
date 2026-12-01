@@ -3,7 +3,8 @@ import SwiftUI
 /// The fullscreen quick-bar: nine evenly-spaced icon+label slots over the shared
 /// ``BottomOverlayBar`` scrim, ported from the Android quick-bar. Labels come
 /// from the pure ``QuickBarItems`` (the four stream-derived slots read `video`);
-/// The remote walks `focused` with LEFT/RIGHT and OK runs it. On a compact iPhone the fixed
+/// Slots are focusable Buttons, so the tvOS D-pad walks them and Select runs one
+/// (the pushed-card precedent); a phone taps them. On a compact iPhone the fixed
 /// slots overflow the screen, so there the row becomes a leading-aligned
 /// horizontal ScrollView (every slot reachable); tvOS and regular width keep the
 /// centred fixed row — a ScrollView on tvOS would break D-pad focus.
@@ -12,8 +13,9 @@ struct QuickBarView: View {
     var subtitles = "Off"
     var sync = "0 ms"
     var onAction: (QuickBarAction) -> Void = { _ in }
-    /// The slot the remote has focused (nil on touch, where slots are tapped).
-    var focused: QuickBarAction?
+    /// Called while the compact bar is being scrolled, so the host can keep the
+    /// overlay alive instead of hiding it under the user's finger.
+    var onScroll: () -> Void = {}
     #if !os(tvOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -28,6 +30,7 @@ struct QuickBarView: View {
     @ViewBuilder private var bar: some View {
         if sizeClass == .compact {
             ScrollView(.horizontal, showsIndicators: false) { row }
+                .simultaneousGesture(DragGesture(minimumDistance: 2).onChanged { _ in onScroll() })
         } else {
             row
         }
@@ -38,8 +41,7 @@ struct QuickBarView: View {
         HStack(alignment: .top, spacing: 12) {
             ForEach(QuickBarItems.items(video: video, sync: sync, subtitles: subtitles), id: \.action) { item in
                 Button { onAction(item.action) } label: {
-                    QuickBarSlotView(symbol: icon(for: item.action), label: item.label,
-                                     highlighted: focused == item.action)
+                    QuickBarSlotView(symbol: icon(for: item.action), label: item.label)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("quickbar.\(item.action)")

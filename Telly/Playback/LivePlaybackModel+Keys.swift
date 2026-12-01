@@ -52,10 +52,6 @@ extension LivePlaybackModel {
             transportFocus = transportFocus.moved(by: delta)
         case .activateTransport:
             execute(transportFocus.command)
-        case let .moveQuickBarFocus(delta):
-            quickBarFocus = quickBarFocus.moved(by: delta)
-        case .activateQuickBar:
-            onQuickBarAction(quickBarFocus)
         case .nothing:
             break
         }

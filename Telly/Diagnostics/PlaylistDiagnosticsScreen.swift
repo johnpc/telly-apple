@@ -22,9 +22,10 @@ struct PlaylistDiagnosticsScreen: View {
                     Section("Result") {
                         ForEach(result.rows) { row in
                             LabeledContent(row.label, value: row.value)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityIdentifier("diagnostics.\(row.key)")
                         }
                     }
-                    .accessibilityIdentifier("diagnostics.result")
                     DiagnosticsReportView(report: model.report)
                 } else {
                     Section { ProgressView("Testing playlist…") }

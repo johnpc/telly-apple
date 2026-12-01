@@ -2,10 +2,11 @@ import XCTest
 import CoreGraphics
 
 /// Diagnostics steps: the wizard's typed load-failure line, the per-playlist
-/// "Test playlist" sheet in Settings, and the live player's stream-info card
-/// (opened from the quick-bar — a long press on touch, MENU + LEFT/RIGHT + OK on
-/// the remote). Anchored on accessibility identifiers, never on wording that
-/// depends on the network.
+/// "Test playlist" sheet in Settings, and the live player's stream-info card —
+/// reached from the quick-bar, which a long press (touch) or a long Select
+/// (remote) opens, after which the slot is tapped / walked onto by the focus
+/// engine. Anchored on accessibility identifiers and on the typed failure's own
+/// wording, never on anything the network decides.
 extension StepDefinitions {
     static func registerDiagnostics(_ r: StepRegistry) {
         r.define("I choose the M3U playlist type") { w in w.activate(w.app.buttons["M3U playlist"]) }
@@ -30,11 +31,13 @@ extension StepDefinitions {
         r.define("I test the playlist") { w in
             let button = w.app.buttons["playlist.test"]
             XCTAssertTrue(button.waitForExistence(timeout: medium), "Test Playlist missing")
+            w.scrollIntoView(button)
             w.activate(button)
         }
         r.define("I should see the diagnostics result \"([^\"]+)\"") { w in
-            let value = w.app.staticTexts[w.capture()]
-            XCTAssertTrue(value.waitForExistence(timeout: medium), "Diagnostics result row missing")
+            let row = w.app.descendants(matching: .any)["diagnostics.result"]
+            XCTAssertTrue(row.waitForExistence(timeout: medium), "Diagnostics result row missing")
+            XCTAssertTrue(row.label.contains(w.capture()), "Unexpected result row: \(row.label)")
         }
         r.define("I should see the diagnostics report") { w in
             let report = w.app.staticTexts.containing(
@@ -43,7 +46,9 @@ extension StepDefinitions {
         }
         r.define("I open the quick bar") { w in
             #if os(tvOS)
-            w.press(.menu)
+            // A long Select is the remote's long-OK (MENU is BACK on Apple TV).
+            XCUIRemote.shared.press(.select, forDuration: 1.2)
+            w.settle(0.6)
             #else
             w.app.otherElements["player.surface"]
                 .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).press(forDuration: 1.0)
@@ -53,20 +58,13 @@ extension StepDefinitions {
         }
         r.define("I choose the quick-bar slot \"([^\"]+)\"") { w in
             let name = w.capture()
-            #if os(tvOS)
-            // The key layer owns focus: walk the model's slot focus with RIGHT until
-            // the named slot is highlighted (bounded by the slot count), then OK.
-            let slots = QuickBarSlots.order
-            let steps = (slots.firstIndex(of: name) ?? 0) - (slots.firstIndex(of: "Multiview") ?? 0)
-            w.press(steps >= 0 ? .right : .left, times: abs(steps))
-            w.press(.select)
-            #else
             let slot = w.app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
             XCTAssertTrue(slot.waitForExistence(timeout: short), "Quick-bar slot “\(name)” missing")
+            #if !os(tvOS)
             // A compact iPhone scrolls the bar; bring a trailing slot into view first.
-            for _ in 0..<3 where !slot.isHittable { w.app.scrollViews.firstMatch.swipeLeft(); w.settle(0.3) }
-            w.activate(slot)
+            for _ in 0..<4 where !slot.isHittable { w.app.scrollViews.firstMatch.swipeLeft(); w.settle(0.3) }
             #endif
+            w.activate(slot)   // tvOS walks the focus engine onto it, then Select
         }
         r.define("I should see the stream info overlay") { w in
             XCTAssertTrue(w.app.otherElements["player.streamInfo"].waitForExistence(timeout: medium),
@@ -74,10 +72,10 @@ extension StepDefinitions {
         }
         r.define("I dismiss the overlay") { w in
             #if os(tvOS)
-            w.press(.menu)
+            w.press(.menu)      // BACK pops the pushed card back to the quick-bar
             #else
-            // Tap high on the stage: a card is bottom-anchored, and the stage's own
-            // drag gesture turns the tap into BACK wherever it lands.
+            // Tap high on the stage: the cards are bottom-anchored, so a tap up
+            // there reaches the touch layer, which turns it into BACK.
             w.app.otherElements["player.surface"]
                 .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
             #endif
@@ -89,9 +87,16 @@ extension StepDefinitions {
     }
 }
 
-/// The quick-bar slot order as the user sees it (mirrors `QuickBarAction`), so
-/// the remote walk can count LEFT/RIGHT presses from the default Multiview focus.
-enum QuickBarSlots {
-    static let order = ["Search", "Channels list", "Recordings", "Multiview", "Picture-in-picture",
-                        "Video track", "Audio track", "Latency", "Subtitles", "Stream info"]
+extension GherkinWorld {
+    /// Brings a control below the fold into view before activating it: a phone
+    /// scrolls the enclosing Form, Apple TV needs nothing (walking focus onto an
+    /// element scrolls it in automatically). Bounded — never a fixed sleep.
+    func scrollIntoView(_ element: XCUIElement, swipes: Int = 4) {
+        #if !os(tvOS)
+        for _ in 0..<swipes where !element.isHittable {
+            app.swipeUp()
+            settle(0.3)
+        }
+        #endif
+    }
 }

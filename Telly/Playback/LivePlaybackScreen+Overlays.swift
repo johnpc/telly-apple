@@ -18,18 +18,9 @@ extension LivePlaybackScreen {
         if case .quickBar = model.overlay {
             QuickBarView(video: model.engine.video, subtitles: model.quickBarSubtitles,
                          sync: model.quickBarSync, onAction: { model.onQuickBarAction($0) },
-                         focused: remoteFocus)
+                         onScroll: { model.keepOverlayAlive() })
                 .overlayTransition(reduceMotion: reduceMotion)
         }
-    }
-
-    /// The remote-focused slot highlight exists only where the remote drives focus.
-    private var remoteFocus: QuickBarAction? {
-        #if os(tvOS)
-        return model.quickBarFocus
-        #else
-        return nil
-        #endif
     }
 
     @ViewBuilder var infoOverlay: some View {

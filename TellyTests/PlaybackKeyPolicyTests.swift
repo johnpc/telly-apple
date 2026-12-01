@@ -80,12 +80,11 @@ struct PlaybackKeyPolicyTests {
         Row(overlay: .pushed(.resizePicker, back: .panel), key: .back, expected: .popTo(.panel)),
         Row(overlay: .pushed(.trackPicker(.audio), back: .panel), key: .ok, expected: .nothing),
         Row(overlay: .quickBar, key: .back, expected: .dismiss),
-        // OK runs the focused slot (Multiview by default → the documented multiview entry).
-        Row(overlay: .quickBar, key: .ok, expected: .activateQuickBar),
-        Row(overlay: .quickBar, key: .left, expected: .moveQuickBarFocus(-1)),
-        Row(overlay: .quickBar, key: .right, expected: .moveQuickBarFocus(1)),
-        Row(overlay: .quickBar, key: .up, expected: .nothing),
+        // The focus engine owns the slots; OK reaching the policy is the
+        // documented multiview entry.
+        Row(overlay: .quickBar, key: .ok, expected: .openMultiview),
         Row(overlay: .pushed(.streamInfo, back: .quickBar), key: .back, expected: .popTo(.quickBar)),
+        Row(overlay: .pushed(.streamInfo, back: .quickBar), key: .ok, expected: .nothing),
         Row(overlay: .panel, key: .back, expected: .dismiss),
         Row(overlay: .panel, key: .ok, expected: .nothing),
     ]
