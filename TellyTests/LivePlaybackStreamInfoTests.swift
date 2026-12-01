@@ -94,15 +94,19 @@ struct LivePlaybackStreamInfoTests {
         #expect(model.overlay == .none)               // the grace expired: a plain tap
     }
 
-    @Test func swipesAreDeliveredEvenInsideTheGrace() {
-        let engine = FakePlayerEngine()
-        let model = LivePlaybackModel(engine: engine, channels: [ch(1), ch(2)], now: { 0 },
+    @Test func swipesAreNeverTakenForThePressRelease() {
+        let model = LivePlaybackModel(engine: FakePlayerEngine(), channels: [ch(1), ch(2)], now: { 0 },
                                       persistLastChannel: { _ in }, loadLastChannel: { nil },
                                       onExitToGuide: {})
         model.start()
         model.onTouchLongPress()
-        model.onTouch(.swipeUp)                       // a zap, not the press's release
-        #expect(model.overlay == .zapInfo)
+        // CH± is inert while the quick-bar is up, so the swipe's delivery shows in
+        // what it does to the pending release: it consumes it, and the NEXT tap is
+        // therefore read as a real tap (it dismisses the bar) rather than swallowed.
+        model.onTouch(.swipeUp)
+        #expect(model.overlay == .quickBar)
+        model.onTouch(.tap)
+        #expect(model.overlay == .none)
     }
 
     @Test func aTapOnBarePlaybackRaisesInfoThroughTheTouchMap() {
