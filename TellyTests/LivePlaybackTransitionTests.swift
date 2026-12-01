@@ -42,6 +42,7 @@ struct LivePlaybackTransitionTests {
         Row(from: .zapInfo, key: .channelDown, to: .zapInfo),
         Row(from: .quickBar, key: .back, to: .none),
         Row(from: .quickBar, key: .ok, to: .multiview),
+        Row(from: .pushed(.streamInfo, back: .quickBar), key: .back, to: .quickBar),
         Row(from: .panel, key: .back, to: .none),
         Row(from: .panel, key: .ok, to: .panel),
         Row(from: .channelMenu(channelId: 1), key: .back, to: .panel),
@@ -61,6 +62,31 @@ struct LivePlaybackTransitionTests {
         let m = model(startingAt: .none, exits: { exits += 1 })
         _ = m.onKey(.back)
         #expect(exits == 1 && m.overlay == .none)
+    }
+
+    @Test func quickBarSlotsPushTheirCardsAndBackPopsToTheBar() {
+        let m = model(startingAt: .quickBar)
+        m.onQuickBarAction(.streamInfo)               // a phone tap on the slot
+        #expect(m.overlay == .pushed(.streamInfo, back: .quickBar) && m.streamInfoActive)
+        _ = m.onKey(.back)
+        #expect(m.overlay == .quickBar && !m.streamInfoActive)
+        m.onQuickBarAction(.resolution)
+        #expect(m.overlay == .pushed(.resizePicker, back: .quickBar))
+    }
+
+    @Test func theRemoteWalksTheSlotCursorAndOkActivatesIt() {
+        let m = model(startingAt: .quickBar)
+        #expect(m.quickBarFocus == .multiview)        // OK right away = multiview
+        _ = m.onKey(.right); _ = m.onKey(.right)      // Multiview → PiP → Video track
+        #expect(m.quickBarFocus == .resolution)
+        _ = m.onKey(.ok)
+        #expect(m.overlay == .pushed(.resizePicker, back: .quickBar))
+        _ = m.onKey(.back)
+        _ = m.onKey(.left)                            // Video track → PiP … and past Search
+        for _ in 0..<5 { _ = m.onKey(.left) }
+        #expect(m.quickBarFocus == .streamInfo)       // the ring wrapped
+        _ = m.onKey(.ok)
+        #expect(m.overlay == .pushed(.streamInfo, back: .quickBar) && m.streamInfoActive)
     }
 
     @Test func multiviewIsOneSessionValueNotTwoFlags() {

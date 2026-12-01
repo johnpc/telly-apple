@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The playlist-URL entry step: an http(s) field plus Next, showing either the
-/// invalid-URL or the load-failed message from the model.
+/// invalid-URL line or the typed load-failure message from the model (what
+/// actually failed — HTTP status, DNS, TLS, ATS, a stall, not-an-M3U…).
 struct WizardUrlStepView: View {
     let model: AddPlaylistModel
 
@@ -14,10 +15,11 @@ struct WizardUrlStepView: View {
             Section {
                 UrlFieldView(placeholder: "http://example.com/playlist.m3u", text: url,
                              showInvalid: model.state.error == .invalidURL)
-                if model.state.error == .loadFailed {
-                    Text("Could not load the playlist. Check the URL and try again.")
+                if let failure = model.state.error?.loadFailure {
+                    Text("Couldn’t load the playlist: \(failure.message)")
                         .font(.footnote)
                         .foregroundStyle(.red)
+                        .accessibilityIdentifier("wizard.loadFailure")
                 }
             } header: {
                 Text("Enter your M3U playlist URL")

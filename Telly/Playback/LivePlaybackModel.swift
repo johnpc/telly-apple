@@ -3,12 +3,10 @@ import Foundation
 /// The live-playback orchestrator: ONE ``LiveSession`` value (single-stream overlay
 /// machine, or multiview) plus the pure timed cores (``PendingZap`` /
 /// ``ZapKeepFrame`` / ``ChannelZapper`` / ``PlaybackKeyPolicy``) over a real
-/// ``PlayerEngine`` and a channel snapshot.
-/// A thin `@MainActor @Observable` state holder ticked by the SwiftUI screen's
-/// timer — NOT a coroutine host. All decision logic lives here (unit-tested);
-/// the screen only renders `overlay`/`current`/`holdsLastFrame` and forwards
-/// keys through ``onKey(_:)``. The `now`/`persist`/`load`/`exit` seams are the
-/// Apple mirror of Android's injected clock and repository dependencies.
+/// ``PlayerEngine`` and a channel snapshot — a thin `@MainActor @Observable`
+/// holder ticked by the screen's timer, never a coroutine host. Every decision
+/// lives here; the screen renders `overlay`/`current`/`holdsLastFrame` and
+/// forwards keys and touches through ``onKey(_:)`` / ``onTouch(_:)``.
 @MainActor
 @Observable
 final class LivePlaybackModel {
@@ -23,38 +21,41 @@ final class LivePlaybackModel {
     /// Tuned channel; `internal` setter for the `+Tune` sibling.
     var current: ChannelEntity?
     /// The current video resize / aspect-ratio mode, applied on start / tune.
-    /// (Which picker card is up lives in ``overlay`` as ``PushedSheet`` — not here.)
     var resizeMode: ResizeMode
     let persistResizeMode: (ResizeMode) -> Void
-    /// Set by the search quick-bar slot; the screen presents the search cover.
+    /// Set by the search quick-bar slot; the screen presents the search cover,
+    /// whose model `makeSearchModel` builds (nil in unit tests).
     var searchRequested = false
-    /// Builds the search screen's model for that cover (nil in unit tests).
     let makeSearchModel: (@MainActor () -> SearchModel)?
-
     /// Which live-transport control the expanded `.infoTransport` row has focused.
     var transportFocus: LiveTransportButton = .playPause
+    /// The quick-bar's slot cursor: Multiview first, so OK right after opening
+    /// the bar still enters multiview as the key map documents.
+    var quickBarFocus: QuickBarAction = .multiview
+    /// The stats the stream-info card renders (`+StreamInfo`), and when a touch
+    /// long-press fired so its own release is not read as a tap (`+Touch`).
+    var liveStats = PlaybackStats()
+    var longPressedAtMs: Int?
+    /// The channel play in progress, and where a finished one is recorded.
+    var currentSession: PlaybackSessionSummary?
+    var recordSession: (PlaybackSessionSummary) -> Void = { _ in }
     var pendingZap = PendingZap()
     var keepFrame = ZapKeepFrame()
     let keymap: PlayerKeymap
     let timeouts: PanelTimeouts
-
     let now: () -> Int
     let persistLastChannel: (Int) -> Void
     let loadLastChannel: () -> Int?
     /// The channel the stage was opened ON (a tapped row); nil restores the last-watched.
     let initialChannelId: Int?
     let onExitToGuide: () -> Void
-    /// Now/next feed for the info overlay, keyed off the tuned channel. Defaults
-    /// to no data so existing call sites/tests compile; wired to `GuideEpgStore`
-    /// in `AppEnvironment`.
+    /// Now/next feed for the info overlay (wired to `GuideEpgStore`; no data by default).
     let nowNext: (ChannelEntity) -> NowNext?
 
     #if DEBUG
-    /// Screenshot-only override so the tvOS overlay proof holds the black stage
-    /// (no buffering spinner) while the pinned zap overlay is captured.
+    /// Screenshot-only hooks (`+DebugOverlays`): hold the black stage under a
+    /// pinned overlay, and feed the track picker without a decoded stream.
     var debugHoldFrame = false
-    /// Screenshot-only canned track snapshot feeding the picker without a decoded
-    /// live stream (the live engine has no tracks under a fixture playlist).
     var debugSnapshot: TrackSnapshot?
     #endif
 
@@ -88,13 +89,4 @@ final class LivePlaybackModel {
         self.nowNext = nowNext
     }
 
-    /// Cold start: tune the channel the stage was opened on, else restore the
-    /// last-watched (else the first) — silently: no zap overlay, no keep-frame grace.
-    func start() {
-        current = ChannelZapper.restore(channels, lastChannelId: initialChannelId ?? loadLastChannel())
-        guard let channel = current else { return }
-        engine.load(channel.source.streamUrl, isLive: true)
-        engine.setResizeMode(resizeMode)
-        persistLastChannel(channel.id)
-    }
 }

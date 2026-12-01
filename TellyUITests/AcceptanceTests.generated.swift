@@ -56,6 +56,10 @@ extension AcceptanceTests {
         try runScenario(feature: "onboarding.feature", scenario: "Add playlist opens the wizard and Cancel returns to the welcome screen")
     }
 
+    func test_A_playlist_URL_that_cannot_be_loaded_names_the_reason() throws {
+        try runScenario(feature: "onboarding.feature", scenario: "A playlist URL that cannot be loaded names the reason")
+    }
+
 
     // MARK: - Watch and zap
 
@@ -69,6 +73,10 @@ extension AcceptanceTests {
 
     func test_The_info_overlay_comes_back_after_it_auto_hides() throws {
         try runScenario(feature: "playback.feature", scenario: "The info overlay comes back after it auto-hides")
+    }
+
+    func test_Stream_info_opens_from_the_quick_bar_and_closes_with_back() throws {
+        try runScenario(feature: "playback.feature", scenario: "Stream info opens from the quick bar and closes with back")
     }
 
 
@@ -95,6 +103,10 @@ extension AcceptanceTests {
 
     func test_Opening_Settings_after_watching_a_channel() throws {
         try runScenario(feature: "settings.feature", scenario: "Opening Settings after watching a channel")
+    }
+
+    func test_Testing_a_playlist_shows_a_diagnostics_report() throws {
+        try runScenario(feature: "settings.feature", scenario: "Testing a playlist shows a diagnostics report")
     }
 
 

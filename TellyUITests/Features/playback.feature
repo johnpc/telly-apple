@@ -24,3 +24,13 @@ Feature: Watch and zap
     Then the info overlay should hide by itself
     When I raise the info overlay
     Then I should see the live player
+
+  Scenario: Stream info opens from the quick bar and closes with back
+    Given the demo playlist is installed
+    And I open the channel "News One"
+    And I should see the live player
+    When I open the quick bar
+    And I choose the quick-bar slot "Stream info"
+    Then I should see the stream info overlay
+    When I dismiss the overlay
+    Then the stream info overlay should be gone

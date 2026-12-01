@@ -46,6 +46,21 @@ struct EpgRefresherTests {
         try store.all().first { $0.url == url }?.epgLastUpdatedMs ?? -1
     }
 
+    @Test func statusHookReportsPerPlaylistOutcome() async throws {
+        final class Log { var outcomes: [String: EpgRefreshOutcome] = [:] }
+        let (playlists, programs) = try makeStores()
+        try addPlaylist(playlists, url: "good", epg: "e1")
+        try addPlaylist(playlists, url: "broken", epg: "e2")
+        let log = Log()
+        var refresher = EpgRefresher(
+            playlistStore: playlists, programStore: programs,
+            download: downloader(["e1": doc("c1")], failing: ["e2"]), now: { self.now })
+        refresher.status = { log.outcomes[$0] = $1 }
+        try await refresher.refreshAllNow()
+        #expect(log.outcomes["good"] == .updated(sources: 1, atMs: Int64(now)))
+        #expect(log.outcomes["broken"] == .failed("URL error -1011", atMs: Int64(now)))
+    }
+
     @Test func refreshDueRefreshesOnlyDuePlaylistsAndSkipsSourceless() async throws {
         let (playlists, programs) = try makeStores()
         try addPlaylist(playlists, url: "due", epg: "e1")

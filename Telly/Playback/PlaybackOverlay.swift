@@ -40,4 +40,6 @@ enum PushedSheet: Equatable, Sendable {
     case trackPicker(TrackPickerKind)
     /// The aspect-ratio (``ResizeMode``) picker.
     case resizePicker
+    /// The live stream-statistics card (codecs, bitrate, stalls…).
+    case streamInfo
 }

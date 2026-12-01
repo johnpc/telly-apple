@@ -41,9 +41,13 @@ extension LivePlaybackModel {
         }
     }
 
-    /// Route a quick-bar slot tap to its picker; the resolution slot is
-    /// display-only for live IPTV (single video ES), so it does nothing.
+    /// Route a quick-bar slot activation to its card. Touching the bar counts as
+    /// interaction, so the auto-hide countdown restarts first (the `tapTransport`
+    /// precedent) — a phone user scrolling the bar to a trailing slot does not
+    /// lose it mid-reach. The resolution slot is display-only for live IPTV
+    /// (single video ES) and only opens the aspect-ratio picker.
     func onQuickBarAction(_ action: QuickBarAction) {
+        keepOverlayAlive()
         switch action {
         case .search: searchRequested = true
         case .multiview: openMultiview()
@@ -51,6 +55,7 @@ extension LivePlaybackModel {
         case .subtitles: openTrackPicker(.subtitles)
         case .latency: openTrackPicker(.sync)
         case .resolution: openResizePicker()
+        case .streamInfo: openStreamInfo()
         default: break
         }
     }

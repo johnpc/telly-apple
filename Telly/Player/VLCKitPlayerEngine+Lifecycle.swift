@@ -15,6 +15,8 @@ extension VLCKitPlayerEngine {
         guard let url = URL(string: DemoContent.playableUrl(for: streamUrl)) else { return }
         let media = VLCMedia(url: url)
         BufferPolicy.mediaOptions(for: buffer).forEach { media.addOption($0) }
+        media.addOption(UserAgentSetting.mediaOption(userAgent))
+        tracker.onLoad(streamUrl, atMs: Int(Date().timeIntervalSince1970 * 1_000))
         tracksWanted = true
         if vlcQuiescent { trackFacade.player = player }
         let player = self.player

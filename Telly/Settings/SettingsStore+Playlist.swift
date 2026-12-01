@@ -43,6 +43,20 @@ extension SettingsStore {
         backing.writeBool(on, PlaylistSettingsKeys.groupEnabledKey(url, group: group))
     }
 
+    /// The global `User-Agent` text the Settings field binds to; blank means
+    /// the TiviMate-shaped default (``UserAgentSetting/defaultValue``).
+    var userAgent: String {
+        get { rawUserAgent }
+        set { rawUserAgent = newValue; backing.writeString(newValue, SettingsKey.userAgent.rawValue) }
+    }
+
+    /// The agent to send for `url` — its own override, else the global, else default.
+    func userAgent(url: String) -> String { UserAgentSetting.resolve(for: url, store: backing) }
+
+    func setUserAgent(url: String, _ agent: String) {
+        backing.writeString(agent, PlaylistSettingsKeys.userAgentKey(url))
+    }
+
     /// Force a full EPG refresh after any playlist changes (default: false). A
     /// global toggle (not per-`url`) but housed here beside the playlist-update
     /// seams; the tracked mirror lives in the base store so the picker observes it.

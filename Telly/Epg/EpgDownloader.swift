@@ -6,9 +6,12 @@ import Foundation
 /// Unlike `HttpPlaylistFetcher` (which returns `String`, lossy for binary
 /// gzip/xz guides) this keeps the bytes as `Data` all the way to `decompress`.
 struct EpgDownloader {
-    /// Real network fetch; the only line not exercised by tests.
+    /// Real network fetch (with the user's `User-Agent`); not exercised by tests.
     var data: (URL) async throws -> Data = { url in
-        let (bytes, _) = try await URLSession.shared.data(from: url)
+        var request = URLRequest(url: url)
+        request.setValue(UserAgentSetting.resolve(for: nil, store: UserDefaults.standard),
+                         forHTTPHeaderField: "User-Agent")
+        let (bytes, _) = try await URLSession.shared.data(for: request)
         return bytes
     }
 

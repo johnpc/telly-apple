@@ -6,12 +6,14 @@ import Foundation
 /// playlist slices add their factories here alongside `makePlaylistUpdater`.
 extension AppEnvironment {
     /// The manual playlist update core over the real downloader and wall clock;
-    /// `PlaylistStore.add` supplies the replace-in-place import semantics.
+    /// `PlaylistStore.add` supplies the replace-in-place import semantics and
+    /// every result lands in the per-playlist health record.
     func makePlaylistUpdater() -> PlaylistUpdater {
-        PlaylistUpdater(fetch: HttpPlaylistFetcher.fetch,
-                        store: playlistStore,
-                        now: { Int64(Date().timeIntervalSince1970 * 1_000) },
-                        xtream: Self.xtreamReimport)
+        let nowMs = { Int64(Date().timeIntervalSince1970 * 1_000) }
+        let health = PlaylistHealthStore(store: settings.backing)
+        return PlaylistUpdater(loader: PlaylistLoader(fetch: HttpPlaylistFetcher.fetchResponse, now: nowMs),
+                               store: playlistStore, now: nowMs, xtream: Self.xtreamReimport,
+                               record: { health.recordPlaylist($0, $1, atMs: nowMs()) })
     }
 
     /// Rebuilds credentials from a stored Xtream `apiUrl` and re-runs the client
@@ -26,7 +28,7 @@ extension AppEnvironment {
     /// re-imported through a fresh manual updater (Slice-1 `update`).
     func makePlaylistRefresher() -> PlaylistRefresher {
         PlaylistRefresher(playlists: { [playlistStore] in try playlistStore.all() },
-                          update: makePlaylistUpdater().update,
+                          update: { [updater = makePlaylistUpdater()] in await updater.update($0).succeeded },
                           intervalHours: { [settings] in settings.updateInterval(url: $0) },
                           updateOnStart: { [settings] in settings.updateOnStart(url: $0) },
                           clock: clock)

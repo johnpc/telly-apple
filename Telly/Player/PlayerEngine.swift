@@ -13,6 +13,11 @@ protocol PlayerEngine {
     var paused: Bool { get }
     var tracks: TrackFacade { get }
 
+    /// What the engine knows about the current stream (codecs, size, bitrate,
+    /// time to first frame, stalls…) for the Stream-info overlay and the
+    /// per-channel session summary. Fakes set it; the VLC adapter derives it.
+    var stats: PlaybackStats { get }
+
     /// Current playback position, ms, within a finite (catch-up) stream.
     var positionMs: Int { get }
 
@@ -46,6 +51,9 @@ protocol PlayerEngine {
 /// implement it; the VLCKit adapter and finite-stream tests override it.
 extension PlayerEngine {
     var durationMs: Int { 0 }
+
+    /// Nothing known — for engines that never decode (the DEBUG VOD stub).
+    var stats: PlaybackStats { PlaybackStats() }
 
     /// Finite-stream convenience: VOD and catch-up archives load non-live, so
     /// their `.ended` stays terminal. Live call sites pass `isLive: true`.

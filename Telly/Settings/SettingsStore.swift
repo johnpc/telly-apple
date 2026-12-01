@@ -24,6 +24,7 @@ final class SettingsStore {
     var rawKeyLeftRight: Int
     var rawKeyLongOk: Int
     var rawTheme: Int
+    var rawUserAgent: String
 
     init(backing: KeyValueStore) {
         self.backing = backing
@@ -41,6 +42,7 @@ final class SettingsStore {
         rawKeyLeftRight = backing.readInt(SettingsKey.playerKeyLeftRight.rawValue) ?? SettingsDefaults.playerKeyLeftRight
         rawKeyLongOk = backing.readInt(SettingsKey.playerKeyLongOk.rawValue) ?? SettingsDefaults.playerKeyLongOk
         rawTheme = backing.readInt(SettingsKey.colorScheme.rawValue) ?? SettingsDefaults.colorScheme
+        rawUserAgent = backing.readString(SettingsKey.userAgent.rawValue) ?? ""
     }
 
     /// The on-device store backed by the standard user defaults.
@@ -87,6 +89,7 @@ final class SettingsStore {
         rawKeyLeftRight = SettingsDefaults.playerKeyLeftRight
         rawKeyLongOk = SettingsDefaults.playerKeyLongOk
         rawTheme = SettingsDefaults.colorScheme
+        rawUserAgent = ""
     }
 
     /// The choice nearest `value` (ties resolve to the lower choice).

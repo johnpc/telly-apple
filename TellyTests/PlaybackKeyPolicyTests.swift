@@ -80,8 +80,15 @@ struct PlaybackKeyPolicyTests {
         Row(overlay: .pushed(.resizePicker, back: .panel), key: .back, expected: .popTo(.panel)),
         Row(overlay: .pushed(.trackPicker(.audio), back: .panel), key: .ok, expected: .nothing),
         Row(overlay: .quickBar, key: .back, expected: .dismiss),
-        // Quick bar is display-only in v1 → OK is the documented multiview entry.
-        Row(overlay: .quickBar, key: .ok, expected: .openMultiview),
+        // The bar's slot cursor lives in the model (the key layer swallows every
+        // arrow), so OK activates the focused slot and LEFT/RIGHT walk it.
+        Row(overlay: .quickBar, key: .ok, expected: .activateQuickBar),
+        Row(overlay: .quickBar, key: .left, expected: .moveQuickBarFocus(-1)),
+        Row(overlay: .quickBar, key: .right, expected: .moveQuickBarFocus(1)),
+        Row(overlay: .quickBar, key: .up, expected: .nothing),
+        Row(overlay: .quickBar, key: .channelUp, expected: .nothing),
+        Row(overlay: .pushed(.streamInfo, back: .quickBar), key: .back, expected: .popTo(.quickBar)),
+        Row(overlay: .pushed(.streamInfo, back: .quickBar), key: .ok, expected: .nothing),
         Row(overlay: .panel, key: .back, expected: .dismiss),
         Row(overlay: .panel, key: .ok, expected: .nothing),
     ]
