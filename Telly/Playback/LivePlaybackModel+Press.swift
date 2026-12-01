@@ -28,11 +28,13 @@ extension LivePlaybackModel {
         _ = onKey(.ok)
     }
 
-    /// A tap or swipe on the touch stage, mapped by ``TouchKeyMap``. Only a tap
-    /// can be a long press's release; a swipe is always real input.
+    /// A tap or swipe on the touch stage, mapped by ``TouchKeyMap``. Either ends
+    /// the touch sequence a long press began, so both consume the pending
+    /// release — but only a TAP can be mistaken for it; a swipe is real input
+    /// whenever it happens.
     func onTouch(_ gesture: TouchGesture) {
-        let release = gesture == .tap && consumedRelease()
-        guard !release else { return }
+        let release = consumedRelease()
+        guard !(gesture == .tap && release) else { return }
         _ = onKey(TouchKeyMap.key(for: gesture, overlay: overlay))
     }
 
