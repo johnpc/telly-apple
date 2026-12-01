@@ -25,13 +25,14 @@ extension StepDefinitions {
             XCTAssertTrue(line.label.contains(w.capture()), "Unexpected failure line: \(line.label)")
         }
         r.define("I open the playlist \"([^\"]+)\"") { w in
-            let row = w.app.buttons[w.capture()].firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: medium), "Playlist row missing")
+            let name = w.capture()
+            let row = w.formRow(id: "playlists.row.\(name)", label: name)
+            XCTAssertTrue(row.waitForExistence(timeout: medium), "Playlist row “\(name)” missing")
             w.activate(row)
             XCTAssertTrue(w.sees("Playlist"), "Expected the playlist detail pane")
         }
         r.define("I test the playlist") { w in
-            let button = w.app.buttons["playlist.test"]
+            let button = w.formRow(id: "playlist.test", label: "Test Playlist")
             XCTAssertTrue(button.waitForExistence(timeout: medium), "Test Playlist missing")
             w.scrollIntoView(button)
             w.activate(button)
@@ -98,6 +99,18 @@ extension StepDefinitions {
 }
 
 extension GherkinWorld {
+    /// A row inside a `Form`. tvOS wraps each row in a focusable Cell and leaves
+    /// the identified Button inside it with a ZERO frame, which the focus walk
+    /// cannot steer toward — so match the cell by its label there, and the
+    /// accessibility identifier (a tap target) on the touch platforms.
+    func formRow(id: String, label: String) -> XCUIElement {
+        #if os(tvOS)
+        return app.cells.matching(NSPredicate(format: "label == %@", label)).firstMatch
+        #else
+        return app.buttons[id]
+        #endif
+    }
+
     /// Brings a control below the fold into view before activating it: a phone
     /// scrolls the enclosing Form, Apple TV needs nothing (walking focus onto an
     /// element scrolls it in automatically). Bounded — never a fixed sleep.
