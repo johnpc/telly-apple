@@ -73,3 +73,46 @@ xcodegen generate              # regenerate Telly.xcodeproj from project.yml
 ./scripts/quality.sh           # full gate (what CI runs)
 open Telly.xcodeproj           # develop in Xcode
 ```
+
+## Decisions log
+
+- **2026-12-04** Stream resilience (director: the Shield session — a provider
+  that stops sending for 10-20 s left the client "buffering" for 30 s while
+  TiviMate recovered in seconds; "reconnecting sooner" approved). Contract =
+  telly-iffy `docs/stream-resilience.md` (fault catalog + client rows C1-C14).
+  **(1) Stall watchdog.** libVLC raises no error when bytes stop: the player
+  parks in `.buffering` (or "playing" with a frozen clock) forever and nothing
+  in the app watched for it. `VLCKitPlayerEngine+Watchdog` now samples
+  `player.time` + `media.statistics.demuxReadBytes` once a second into the pure
+  `StallDetector` (flowing / frozen / filling / starved / opening): a drained
+  cushion with no bytes reconnects after 4 samples (~10 s into a stall at the
+  default 6 s buffer, C4), a dead open after 8 (C6), bytes still arriving are a
+  legitimate fill left alone for 30 s (C10 — a source at 0.7× real time
+  rebuffers, never errors), a user pause is never a stall. The byte floor
+  (2 KB/sample) keeps a stale HLS playlist's ~200 B polls from counting as
+  feed (C12). **(2) Reconnect = a fresh `VLCMedia`** for the same URL under the
+  teardown accounting (`reconnect()`), never `play()` on the stalled one;
+  budget 4 attempts × 1-2-4-8 s (C13's schedule; 4 so a dead stream reaches
+  "Connection lost" in 55 s, under C6's 60), reset by load / stop / 30 s of
+  stable playback (`onStable`) — NOT by the first frame, so a flapping stream
+  runs out of budget instead of reconnecting forever. `PlayerState.reconnecting`
+  carries `ReconnectAttempt(n, total)` and stays up through the attempt's
+  opening/buffering ("Reconnecting 2/4", C4's visibility). **(3) Error
+  affordance**: `PlaybackErrorView` — message + Retry (`player.error`,
+  `player.retry`); iOS button, Apple TV OK (the stage's single focus node owns
+  the remote by design, so the pill renders focused and `onKey(.ok)` routes to
+  `retryPlayback()`); the spent budget tears libVLC down under the card so its
+  `.stopped` cannot erase the error. **(4) Health log** `PlaybackTelemetry`
+  (`os.Logger` category `telly-play`, Android's vocabulary: `state A -> B after
+  Nms at Pms`, `STALL starved: …`, `reconnect 2/4 in 2000ms`). **(5)
+  Hermetic acceptance**: `TellyUITests/Fixture/` is a loopback-only
+  Network.framework HTTP server (port 0 → `-tellySeedIffy`) implementing the
+  catalog natively over the bundled `news-one.ts`; `stream-resilience.feature`
+  has one scenario per row Apple can honour and lists the rest in its header.
+  Honest limits: libVLC cannot start before `network-caching` fills, so C1/C2's
+  first frame is buffer-bound (~6.5 s at Medium, 3.5 s at Small); it hides HTTP
+  status codes, so C7's retry is visible rather than silent and C8's error
+  cannot name the 503; `reset` reads exactly like EOF; the keep-frame grace
+  (5.5 s) is armed only by a zap, so a mid-stream stall shows its spinner on
+  VLC's first `.buffering` (C3). Verified on the Mac mini: quality.sh green on
+  iOS + tvOS; before/after tvOS recordings on the PR.

@@ -21,6 +21,7 @@ enum StepDefinitions {
         registerPlayback(r)
         registerSettings(r)
         registerDiagnostics(r)
+        registerResilience(r)
         return r
     }
 

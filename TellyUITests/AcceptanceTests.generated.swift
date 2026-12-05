@@ -110,6 +110,61 @@ extension AcceptanceTests {
     }
 
 
+    // MARK: - Stream resilience
+
+    func test_A_real_time_paced_stream_plays() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "A real-time paced stream plays")
+    }
+
+    func test_A_slow_first_second_still_plays() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "A slow first second still plays")
+    }
+
+    func test_A_short_stall_is_absorbed_without_a_reconnect() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "A short stall is absorbed without a reconnect")
+    }
+
+    func test_A_long_stall_reconnects_visibly_and_resumes() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "A long stall reconnects visibly and resumes")
+    }
+
+    func test_A_dropped_connection_reconnects_visibly_and_resumes() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "A dropped connection reconnects visibly and resumes")
+    }
+
+    func test_An_empty_response_is_retried__then_fails_with_a_Retry_action() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "An empty response is retried, then fails with a Retry action")
+    }
+
+    func test_A_dead_connection_is_not_an_endless_spinner() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "A dead connection is not an endless spinner")
+    }
+
+    func test_A_503_on_the_first_request_is_retried() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "A 503 on the first request is retried")
+    }
+
+    func test_Persistent_503s_end_in_an_error_with_a_Retry_action() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "Persistent 503s end in an error with a Retry action")
+    }
+
+    func test_Redirect__wrong_content_type_and_an_unaligned_start_play_like_clean() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "Redirect, wrong content-type and an unaligned start play like clean")
+    }
+
+    func test_A_source_slower_than_real_time_rebuffers_but_never_fails() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "A source slower than real time rebuffers but never fails")
+    }
+
+    func test_HLS_skips_a_missing_segment() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "HLS skips a missing segment")
+    }
+
+    func test_A_stale_HLS_playlist_reconnects_visibly() throws {
+        try runScenario(feature: "stream-resilience.feature", scenario: "A stale HLS playlist reconnects visibly")
+    }
+
+
     // MARK: - Movies (VOD)
 
     func test_VOD_entries_never_become_guide_channels() throws {

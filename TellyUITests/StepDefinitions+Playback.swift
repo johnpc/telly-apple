@@ -5,18 +5,7 @@ import XCTest
 /// deliberately NOT asserted here (unit tests cover the engine state machine).
 extension StepDefinitions {
     static func registerPlayback(_ r: StepRegistry) {
-        r.define("I open the channel \"([^\"]+)\"") { w in
-            let name = w.capture()
-            w.lastOpenedChannel = name
-            #if os(tvOS)
-            // tvOS rows are focusable buttons labelled "<number>, <name>, <group>".
-            let row = w.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", \(name), ")).firstMatch
-            #else
-            let row = w.app.staticTexts[name]
-            #endif
-            XCTAssertTrue(row.waitForExistence(timeout: medium))
-            w.activate(row)
-        }
+        r.define("I open the channel \"([^\"]+)\"") { w in w.openChannel(w.capture()) }
         r.define("I should see the live player") { w in
             #if os(tvOS)
             // No chrome at bare playback on Apple TV: the video surface is the stage's

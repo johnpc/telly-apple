@@ -21,7 +21,7 @@ struct CatchupPlaybackScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             surface
-            PlaybackStateOverlay(state: model.engine.state)
+            PlaybackStateOverlay(state: model.engine.state, onRetry: { model.start(request) })
             CatchupTransportRow(title: model.state?.request.title,
                                 positionMs: model.positionMs,
                                 durationMs: model.durationMs,

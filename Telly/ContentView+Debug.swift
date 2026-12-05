@@ -56,6 +56,8 @@ extension ContentView {
     func seedDebugFixtures() {
         DebugLaunch.seedIfRequested(into: env.playlistStore, args: debugArgs,
                                     now: { Int64(Date().timeIntervalSince1970 * 1000) })
+        DebugLaunch.seedIffyIfRequested(into: env.playlistStore, args: debugArgs,
+                                        now: { Int64(Date().timeIntervalSince1970 * 1000) })
         env.reload()
         DebugLaunch.seedFavoritesIfRequested(into: env.channelStore, args: debugArgs)
         if let group = DebugLaunch.forcedChannelGroup(in: debugArgs) {

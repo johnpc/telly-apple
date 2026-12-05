@@ -1,27 +1,36 @@
 import Foundation
 import UIKit
 import VLCKitSPM
+import os
 
 /// The real `PlayerEngine` — a thin adapter over `VLCMediaPlayer`. All decision
-/// logic lives in the tested ``PlaybackReducer``; this file only translates VLC
-/// state notifications into reducer calls, mirrors the reducer's state into an
-/// observable property, and performs the reconnect effect. Untestable device
-/// glue by nature, kept deliberately minimal.
+/// logic lives in the tested ``PlaybackReducer`` and ``StallDetector``; this type
+/// only holds the glue state. `+State` translates VLC notifications into reducer
+/// calls, `+Watchdog` samples libVLC once a second for silent stalls, and
+/// `+Lifecycle` performs load / reconnect / stop. Untestable device glue by
+/// nature, kept deliberately minimal.
 @MainActor
 @Observable
 final class VLCKitPlayerEngine: PlayerEngine {
     var state: PlayerState = .idle
-    private(set) var video: VideoDetails?
-    private(set) var paused = false
+    var video: VideoDetails?
+    var paused = false
     var tracks: TrackFacade { trackFacade }
 
     let trackFacade = VlcTrackFacade()
     let player = VLCMediaPlayer()
     private let proxy = VlcDelegateProxy()
     var reducer = PlaybackReducer()
-    /// Lifecycle statistics (first frame, stalls, last error) — pure, fed below.
+    /// Lifecycle statistics (first frame, stalls, last error) — pure, fed by `+State`.
     var tracker = PlaybackStatsTracker()
+    /// The stall watchdog's pure core and the health log both feed (`+Watchdog`).
+    var detector = StallDetector()
+    var telemetry: PlaybackTelemetry
+    /// The pending reconnect backoff, and the 1 s sampler behind the detector.
     var retry: Task<Void, Never>?
+    var watchdog: Task<Void, Never>?
+    /// The stream `load` tuned, so a reconnect re-creates its media (`+Lifecycle`).
+    var currentUrl: String?
     let buffer: BufferSize
     /// The HTTP `User-Agent` libVLC sends for every stream (`+Lifecycle`).
     let userAgent: String
@@ -42,6 +51,10 @@ final class VLCKitPlayerEngine: PlayerEngine {
     /// libVLC is thread-safe; only the `drawable` (a UIView) stays on main.
     let control = DispatchQueue(label: "com.johncorser.telly.vlc-control", qos: .userInitiated)
 
+    /// The playback health log (`log stream --predicate 'category == "telly-play"'`).
+    static let log = Logger(subsystem: "com.johncorser.telly", category: "telly-play")
+    static func nowMs() -> Int { Int(Date().timeIntervalSince1970 * 1_000) }
+
     /// `buffer` / `userAgent` fall back to the persisted settings at mint time
     /// (`nil`), so EVERY engine (live, multiview tiles, VOD, catch-up) honors the
     /// user's picks; the composition root passes its injected store's values
@@ -49,6 +62,7 @@ final class VLCKitPlayerEngine: PlayerEngine {
     init(buffer: BufferSize? = nil, userAgent: String? = nil) {
         self.buffer = buffer ?? SettingsStore.standard.bufferSize
         self.userAgent = userAgent ?? SettingsStore.standard.userAgent(url: "")
+        telemetry = PlaybackTelemetry(startedAtMs: Self.nowMs()) { Self.log.info("\($0, privacy: .public)") }
         proxy.onStateChange = { [weak self] in self?.onStateChange() }
         player.delegate = proxy
     }
@@ -57,37 +71,5 @@ final class VLCKitPlayerEngine: PlayerEngine {
     var drawable: UIView? {
         get { player.drawable as? UIView }
         set { player.drawable = newValue }
-    }
-
-    private func onStateChange() {
-        // Events emitted by a stop() still running on `control` (stopped / ended /
-        // error) carry nothing the reducer has not already applied in stop().
-        guard vlcQuiescent else { return }
-        let vlc = Self.mapped(player.state)
-        switch vlc {
-        case .esAdded, .playing: paused = false; captureVideo()
-        case .paused: paused = true
-        default: break
-        }
-        if let effect = reducer.onVlcState(vlc) { perform(effect) }
-        state = reducer.state
-        tracker.observe(state, atMs: Int(Date().timeIntervalSince1970 * 1_000))
-    }
-
-    private func perform(_ effect: PlaybackReducer.ErrorEffect) {
-        guard case let .reconnect(delayMs) = effect else { return }
-        retry = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
-            guard !Task.isCancelled, let self else { return }
-            let player = self.player
-            self.control.async { player.play() }
-        }
-    }
-
-    private func captureVideo() {
-        guard vlcQuiescent else { return }  // `videoSize` takes libVLC's input lock
-        let size = player.videoSize
-        video = VideoDetails(width: Int(size.width), height: Int(size.height),
-                             frameRate: 0, audioChannels: 0)
     }
 }

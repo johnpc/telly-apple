@@ -34,7 +34,7 @@ extension LivePlaybackModel {
     func tick() {
         resolveOverlay()
         if let delta = pendingZap.resolve(at: now()) { performZap(delta) }
-        if engine.state == .reconnecting { keepFrame.onReconnect(at: now()) }
+        if engine.state.isReconnecting { keepFrame.onReconnect(at: now()) }
         if engine.state == .playing { keepFrame.onPlaying() }
         refreshStreamInfo()
     }
@@ -49,6 +49,15 @@ extension LivePlaybackModel {
         guard delta != 0 else { return }
         guard let next = ChannelZapper.neighbour(channels, current: current, delta: delta) else { return }
         tune(next)
+    }
+
+    /// The error card's Retry (OK on Apple TV, the button on touch): tune the
+    /// current channel again with a fresh reconnect budget. The session continues —
+    /// it is the same channel — so the stats of the failed stretch stay recorded.
+    func retryPlayback() {
+        guard let channel = current else { return }
+        engine.load(channel.source.streamUrl, isLive: true)
+        engine.setResizeMode(resizeMode)
     }
 
     /// Tear the engine down when the screen goes away.

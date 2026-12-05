@@ -8,6 +8,7 @@ extension LivePlaybackModel {
     @discardableResult
     func onKey(_ key: PlaybackKey) -> Bool {
         keepOverlayAlive()
+        if key == .ok, overlay == .none, case .error = engine.state { retryPlayback(); return true }
         if let handled = handleMultiviewSubKey(key) { return handled }
         let command = PlaybackKeyPolicy.command(overlay: overlay, key: key, keymap: keymap)
         execute(command)
