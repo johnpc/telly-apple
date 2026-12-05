@@ -120,8 +120,8 @@ open Telly.xcodeproj           # develop in Xcode
   has one scenario per row Apple can honour and lists the rest in its header.
   Honest limits: libVLC cannot start before `network-caching` fills, so C1/C2's
   first frame is buffer-bound (~6.5 s at Medium, 3.5 s at Small); it hides HTTP
-  status codes, so C7's retry is visible rather than silent and C8's error
-  cannot name the 503; `reset` reads exactly like EOF; the keep-frame grace
+  status codes, so C8's error cannot name the 503 (libVLC's own http access
+  retries a 503 ~5× per open, which makes C7's single 503 fully silent); `reset` reads exactly like EOF; the keep-frame grace
   (5.5 s) is armed only by a zap, so a mid-stream stall shows its spinner on
   VLC's first `.buffering` (C3). Verified on the Mac mini: quality.sh green on
   iOS + tvOS; before/after tvOS recordings on the PR.

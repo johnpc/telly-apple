@@ -18,29 +18,30 @@ extension StepDefinitions {
         }
         r.define("I tune to \"([^\"]+)\"") { w in w.openChannel(w.capture()) }
         r.define("playback starts within (\\d+) seconds") { w in
-            XCTAssertTrue(w.playerState(becomes: "playing", within: w.seconds()), "Playback should start")
+            XCTAssertTrue(w.playerState(becomes: "playing", within: w.seconds()), "Playback should start — \(w.fixtureSeen)")
         }
         r.define("playback resumes within (\\d+) seconds") { w in
-            XCTAssertTrue(w.playerState(becomes: "playing", within: w.seconds()), "Playback should resume")
+            XCTAssertTrue(w.playerState(becomes: "playing", within: w.seconds()), "Playback should resume — \(w.fixtureSeen)")
         }
         r.define("the player shows \"Reconnecting\" within (\\d+) seconds") { w in
             let pill = w.app.descendants(matching: .any)["player.reconnecting"]
-            XCTAssertTrue(w.eventually(within: w.seconds()) { pill.exists }, "The Reconnecting pill should show")
+            XCTAssertTrue(w.eventually(within: w.seconds()) { pill.exists }, "The Reconnecting pill should show — \(w.fixtureSeen)")
         }
         r.define("the player never shows \"Reconnecting\" for (\\d+) seconds") { w in
             let pill = w.app.descendants(matching: .any)["player.reconnecting"]
             let error = w.app.descendants(matching: .any)["player.error"]
             XCTAssertFalse(w.eventually(within: w.seconds()) { pill.exists || error.exists },
-                           "A stall the buffer absorbs must not reconnect")
+                           "A stall the buffer absorbs must not reconnect — \(w.fixtureSeen)")
         }
         r.define("the player shows no error for (\\d+) seconds") { w in
             let error = w.app.descendants(matching: .any)["player.error"]
-            XCTAssertFalse(w.eventually(within: w.seconds()) { error.exists }, "The stream must not hard-fail")
+            XCTAssertFalse(w.eventually(within: w.seconds()) { error.exists }, "The stream must not hard-fail — \(w.fixtureSeen)")
         }
         r.define("the player shows \"([^\"]+)\" with a Retry action within (\\d+) seconds") { w in
             let message = w.capture(0)
             let error = w.app.descendants(matching: .any)["player.error"]
-            XCTAssertTrue(w.eventually(within: w.seconds(1)) { error.exists }, "The error card should show")
+            XCTAssertTrue(w.eventually(within: w.seconds(1)) { error.exists },
+                          "The error card should show (state \(w.playerStateLabel)) — \(w.fixtureSeen)")
             XCTAssertEqual(error.label, message)
             XCTAssertTrue(w.app.descendants(matching: .any)["player.retry"].exists, "Retry should be offered")
         }
@@ -55,6 +56,15 @@ extension StepDefinitions {
 }
 
 extension GherkinWorld {
+    /// What the fixture server has been asked for since the scenario's reset.
+    var fixtureSeen: String { "fixture saw: \(FixtureServer.shared.state.summary)" }
+
+    /// The stage's `player.state` beacon label right now ("" when absent).
+    var playerStateLabel: String {
+        let beacon = app.descendants(matching: .any)["player.state"]
+        return beacon.exists ? beacon.label : ""
+    }
+
     /// The `(\d+)` capture at `index` as a timeout.
     func seconds(_ index: Int = 0) -> TimeInterval { TimeInterval(capture(index)) ?? 0 }
 

@@ -15,8 +15,9 @@
 # "Reconnecting 1/4" ~8 s in.
 #
 # Rows Apple honours: C1 C2 (buffer-bound), C3, C4, C5 (drop; VLC surfaces EOF when
-# the cushion drains), C6, C7 (visible — libVLC hides the HTTP status, so a 503 and a
-# dead host are indistinguishable), C8 (the error cannot name the status, same reason),
+# the cushion drains), C6, C7 (libVLC's http access itself retries a 503 ~5× inside one
+# open, so a single 503 is fully silent; the persistent scenario therefore uses n=1000),
+# C8 (the error cannot name the status — libVLC hides it),
 # C9, C10 (40 s window, not 90, to keep the scenario short), C11, C12 (reconnect only),
 # C13 (unit-tested budget/backoff + the telly-play log), C14 (OK/MENU/zap are handled
 # by the model independent of engine state — covered by the playback feature).
@@ -79,7 +80,7 @@ Feature: Stream resilience
     Then playback starts within 18 seconds
 
   Scenario: Persistent 503s end in an error with a Retry action
-    Given the channel "News One" streams through the "fail-first;n=20;status=503" fault profile
+    Given the channel "News One" streams through the "fail-first;n=1000;status=503" fault profile
     When I tune to "News One"
     Then the player shows "Connection lost" with a Retry action within 30 seconds
 

@@ -22,6 +22,7 @@ struct FixtureRouter {
     let baseUrl: String
 
     func plan(for request: FixtureRequest) -> FixturePlan {
+        state.note("\(request.method) \(request.path)")
         if request.path == "/reset" { state.reset(); return text(200, "text/plain", "reset\n") }
         let parts = request.path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 4, parts[1] == "iffy" else { return text(404, "text/plain", "not found\n") }

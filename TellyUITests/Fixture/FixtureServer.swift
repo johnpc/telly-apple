@@ -49,14 +49,28 @@ final class FixtureServer {
     }
 }
 
-/// Cross-connection memory: fail-first counters and HLS playlist clocks.
+/// Cross-connection memory: fail-first counters, HLS playlist clocks, and the
+/// request tally every assertion message carries (what the player actually asked
+/// for is the first question when a scenario fails).
 final class FixtureState {
     private let lock = NSLock()
     private var failed: [String: Int] = [:]
     private var hlsStarted: [String: Date] = [:]
+    private var requests: [String: Int] = [:]
 
     func reset() {
-        lock.withLock { failed = [:]; hlsStarted = [:] }
+        lock.withLock { failed = [:]; hlsStarted = [:]; requests = [:] }
+    }
+
+    func note(_ path: String) {
+        lock.withLock { requests[path, default: 0] += 1 }
+    }
+
+    /// `path ×count` per distinct path, most requested first.
+    var summary: String {
+        lock.withLock {
+            requests.sorted { $0.value > $1.value }.map { "\($0.key) ×\($0.value)" }.joined(separator: ", ")
+        }
     }
 
     /// Whether this request for `key` is within the first `n` (and counts it).
