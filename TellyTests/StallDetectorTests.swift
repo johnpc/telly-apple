@@ -90,7 +90,7 @@ struct StallDetectorTests {
     @Test func clockAdvancingWinsOverABufferingStateFlag() {
         // VLCKit parks on cache-% "buffering" events while the picture runs.
         var detector = StallDetector()
-        let verdicts = run(&detector, 40) { sample(playing: false, pos: $0 * 1_000, bytes: $0 * 30_000) }
+        let verdicts = run(&detector, 40) { sample(playing: false, pos: ($0 + 1) * 1_000, bytes: ($0 + 1) * 30_000) }
         #expect(verdicts == [.stable])
         #expect(detector.mode == .flowing)
         #expect(detector.run == 40)
