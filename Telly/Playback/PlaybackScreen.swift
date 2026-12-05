@@ -27,7 +27,7 @@ struct PlaybackScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             VideoSurfaceView(engine: engine).ignoresSafeArea()
-            PlaybackStateOverlay(state: engine.state)
+            PlaybackStateOverlay(state: engine.state, onRetry: { engine.load(streamUrl) })
             if let catchup { CatchupBadgeView(badge: catchup, is24h: is24h, timeZone: timeZone) }
             #if !os(tvOS)
             PlaybackCloseButton()

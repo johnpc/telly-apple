@@ -13,7 +13,7 @@ struct PlaybackStatsTrackerTests {
         tracker.observe(.playing, atMs: 2_000)            // repeated state: no-op
         tracker.observe(.buffering, atMs: 3_000)          // stall 1
         tracker.observe(.playing, atMs: 3_400)
-        tracker.observe(.reconnecting, atMs: 5_000)       // stall 2
+        tracker.observe(.reconnecting(ReconnectAttempt(number: 1, total: 4)), atMs: 5_000)       // stall 2
         tracker.observe(.error("Connection lost"), atMs: 9_000)
         let stats = tracker.stats
         #expect(stats.container == "MPEG-TS")

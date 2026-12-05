@@ -82,11 +82,7 @@ final class GherkinWorld {
 
     /// Terminates and relaunches WITHOUT the state reset, so persistence across
     /// launches can be asserted (the only launch that keeps state).
-    func relaunchKeepingState() {
-        app.terminate()
-        app.launchArguments = ["-tellyKeepState"]
-        app.launch()
-    }
+    func relaunchKeepingState() { relaunch(arguments: ["-tellyKeepState"]) }
 
     /// First positional capture group, or fails the test with a clear message.
     func capture(_ index: Int = 0, _ file: StaticString = #file, _ line: UInt = #line) -> String {

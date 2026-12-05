@@ -57,9 +57,8 @@ extension LivePlaybackScreen {
         }
     }
 
-    @ViewBuilder var stateOverlay: some View {
-        if !model.holdsLastFrame {
-            PlaybackStateOverlay(state: model.engine.state)
-        }
+    var stateOverlay: some View {
+        PlaybackStateOverlay(state: model.engine.state, holdsFrame: model.holdsLastFrame,
+                             onRetry: { model.retryPlayback() })
     }
 }

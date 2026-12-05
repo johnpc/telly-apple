@@ -1,14 +1,14 @@
 import Foundation
 
 /// The reconnect state machine, lifted out of the VLC adapter so it is fully
-/// unit-testable without a live player (in Android this logic lived inside
-/// `Media3PlayerEngine.onPlayerError`). The adapter feeds it lifecycle events
-/// and performs the ``ErrorEffect`` it returns. `load`/`playing`/`stopped` all
-/// reset the retry budget, so a stream that drops hours after a good connect
-/// gets a full set of attempts again; each error consumes one attempt until the
-/// budget is spent, at which point the failure is surfaced.
+/// unit-testable without a live player. The adapter feeds it lifecycle events —
+/// VLC's state changes AND the stall watchdog's verdicts — and performs the
+/// ``ErrorEffect`` it returns. `load` / `stopped` reset the retry budget; so does
+/// `onStable` (30 s of continuous playback, contract C13). Each drop, error or
+/// stall consumes one attempt until the budget is spent, at which point the
+/// failure is surfaced as `.error` and the chrome offers Retry.
 struct PlaybackReducer {
-    /// What the adapter must do after a player error.
+    /// What the adapter must do after a drop / error / stall.
     enum ErrorEffect: Equatable {
         case reconnect(delayMs: Int)
         case fail
@@ -21,6 +21,12 @@ struct PlaybackReducer {
 
     private(set) var state: PlayerState = .idle
     private var policy: ReconnectPolicy
+    /// True from a scheduled reconnect until the stream plays again: VLC's
+    /// opening / buffering events in between belong to the attempt and keep the
+    /// "Reconnecting n/N" pill up instead of flipping back to a bare spinner.
+    private var attemptInFlight = false
+    /// Whether a reconnect attempt is pending or opening (read by `+Vlc`).
+    var isAttemptInFlight: Bool { attemptInFlight }
 
     /// Whether the current stream is live (infinite). A live stream that reports
     /// EOF (`.ended`) has actually dropped — TiviMate/Media3 treat this as an
@@ -35,13 +41,26 @@ struct PlaybackReducer {
 
     mutating func onLoad() {
         policy.reset()
+        attemptInFlight = false
         state = .buffering
     }
 
-    mutating func onBuffering() { state = .buffering }
+    mutating func onBuffering() {
+        if !attemptInFlight { state = .buffering }
+    }
 
+    /// VLC's `.esAdded` / `.playing`: at demux time, before any frame — so during
+    /// a reconnect attempt they do not end it (the pill would give way to a bare
+    /// spinner for the whole refill); `onProgress` does.
     mutating func onPlaying() {
-        policy.reset()
+        guard !attemptInFlight else { return }
+        state = .playing
+    }
+
+    /// The watchdog saw the clock advance: the stream IS playing, whatever VLCKit's
+    /// state machine says (it parks on cache-% events) — ends any attempt.
+    mutating func onProgress() {
+        attemptInFlight = false
         state = .playing
     }
 
@@ -49,41 +68,28 @@ struct PlaybackReducer {
 
     mutating func onStopped() {
         policy.reset()
+        attemptInFlight = false
         state = .idle
     }
 
+    /// The watchdog saw 30 s of stable playback: the budget is fresh again.
+    mutating func onStable() { policy.reset() }
+
+    /// A live stream whose budget runs out "lost its connection" whatever libVLC's
+    /// last word was (a dead host and a decode error both read as `.error` there);
+    /// a finite stream keeps the specific message.
     mutating func onError(_ message: String) -> ErrorEffect {
-        if let delay = policy.nextDelayMs() {
-            state = .reconnecting
-            return .reconnect(delayMs: delay)
+        guard let delay = policy.nextDelayMs() else {
+            attemptInFlight = false
+            state = .error(isLive ? Self.connectionLostMessage : message)
+            return .fail
         }
-        state = .error(message)
-        return .fail
+        attemptInFlight = true
+        state = .reconnecting(ReconnectAttempt(number: policy.attemptsSpent, total: policy.maxAttempts))
+        return .reconnect(delayMs: delay)
     }
 
-    /// Pure raw-VLC-state → ``PlayerState`` mapping — the single tested seam the
-    /// VLC adapter feeds every state change through. Advances `state` and, only
-    /// for `.error`, returns the ``ErrorEffect`` the adapter must perform;
-    /// `.paused` leaves `state` unchanged (the adapter tracks the paused flag).
-    /// `.esAdded` is mapped to playing so a rendering stream leaves buffering
-    /// even when VLCKit never emits a clean `.playing`.
-    @discardableResult
-    mutating func onVlcState(_ vlc: VlcPlaybackState) -> ErrorEffect? {
-        switch vlc {
-        case .opening, .buffering: onBuffering()
-        case .esAdded, .playing: onPlaying()
-        case .ended: return onEndedOrDrop()
-        case .stopped: onStopped()
-        case .paused: break
-        case .error: return onError("Playback failed")
-        }
-        return nil
-    }
-
-    /// EOF handling that respects liveness: a finite stream finishes (`.ended`),
-    /// a live stream's EOF is a drop routed through the reconnect budget.
-    private mutating func onEndedOrDrop() -> ErrorEffect? {
-        guard isLive else { onEnded(); return nil }
-        return onError(Self.connectionLostMessage)
-    }
+    /// The watchdog's verdict: a silently wedged stream is a drop — same budget,
+    /// same visible reconnect, same "Connection lost" once it is spent.
+    mutating func onStall() -> ErrorEffect { onError(Self.connectionLostMessage) }
 }

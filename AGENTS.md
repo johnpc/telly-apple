@@ -27,7 +27,9 @@ that are not negotiable.
 | Domain | Type | States | Driver |
 | --- | --- | --- | --- |
 | Data screens | `LoadPhase` via `LoadableModel` | loading / loaded / empty / failed | one `start`/`retry`/`reload` for channel list, guide, Movies, My List, History; `LoadableScaffold` |
-| Player engine | `PlayerState` via `PlaybackReducer` | idle / buffering / playing / reconnecting / ended / error | VLC delegate → reducer |
+| Player engine | `PlayerState` via `PlaybackReducer` | idle / buffering / playing / reconnecting(attempt n/N) / ended / error(message) — a reconnect attempt keeps `reconnecting` through VLC's opening/buffering until the stream plays; the budget (4 × 1-2-4-8 s) resets on load, stop and `onStable`, never on the first frame | VLC delegate + stall watchdog → reducer (`VLCKitPlayerEngine+State`, `+Watchdog`) |
+| Stall watchdog | `StallDetector.Mode` | flowing / frozen / filling / starved / opening, counted in 1 s samples of `player.time` + demuxed bytes (`Limits.forCushion`: starved = cushion+1 s capped at 9, opening 8, frozen 10, filling 30; stable 30 refreshes the budget; two flowing samples = `onProgress`, the engine's real "playing") | `VLCKitPlayerEngine+Watchdog` 1 s sampler → `PlaybackReducer.onStall` (reconnect = a FRESH `VLCMedia`, never `play()` on the stalled one) |
+| Playback health log | `PlaybackTelemetry` | one `telly-play` line per state change / stall / reconnect / budget event, Android vocabulary | `VLCKitPlayerEngine` (`os.Logger` category `telly-play`) |
 | Live stage | `LiveSession` | single(`OverlayVisibility`) / multiview(`MultiviewSession`) — the `PlaybackOverlay` (none / info / infoTransport / zapInfo / quickBar / panel / channelMenu / pushed(sheet, back) / multiview) is DERIVED | `LivePlaybackModel+Session` (only mutators), `PlaybackKeyPolicy`; transition table in `LivePlaybackTransitionTests` |
 | Multiview layer | `MultiviewLayer` | grid / menu(selection) / picker(mode, selection) | `MultiviewSession+Menu`, `MultiviewMenuPolicy` |
 | Shared live engine | `LiveStage` | idle / live(url, guideVisible) | `LiveEngineStore` (`acquire` / `noteTuned` / `showGuide` / `exit`) — the ONE live engine; `LivePlayerHostView` hosts the full `LivePlaybackModel` over it |
@@ -80,6 +82,7 @@ All routes resolve through `DebugLaunch.route(in:)`; precedence is pinned by
 | `-tellySettings`, `-tellyPlaylists`, `-tellyPlaylistDetail`, `-tellyEpgSources`, `-tellyPlaylistGroups`, `-tellyBackup`, `-tellyAppearance` | settings panes |
 | `-tellyHistorySeed`, `-tellySearch`, `-tellyMyListSeed`, `-tellyVodBrowse`, `-tellyVodPlayback`, `-tellyCatchup`, `-tellyCatchupTransport`, `-tellyMultiviewDemo`, `-tellyFeedbackProof` | the remaining proofs |
 | `-tellyAutoplayUrl <url>` | open the bare player on a stream |
+| `-tellySeedIffy <http://host:port/> [-tellyIffyProfile <profile>]` | seed the stream-resilience playlist ("News One" → `iffy/<profile>/stream.ts`, "HLS One" → `index.m3u8`) against a fixture server speaking the telly-iffy fault catalog; the acceptance suite hosts one in-bundle (`TellyUITests/Fixture/`, loopback only) |
 | env `TELLY_SEED_PLAYLIST_URL` / `TELLY_SEED_EPG_URL` | import a real provider headlessly (never commit URLs) |
 
 ## Release flow
@@ -122,6 +125,16 @@ TestFlight with a build number derived from the commit count (never collides).
   files that already inlined the old layout, and the app then segfaults in SwiftUI's
   copy helpers at runtime. On a reused `DerivedData`, `rm -rf DerivedData/Build`
   before trusting a crash; CI checks out clean so it never sees this.
+- The stream-resilience scenarios (`stream-resilience.feature`, tag `@stream-resilience`)
+  are hermetic: `TellyUITests/Fixture/FixtureServer` is a Network.framework HTTP server
+  bound to 127.0.0.1 on a system-picked port, serving the bundled `news-one.ts` through
+  the shared fault catalog (`FaultProfile` = telly-iffy `profiles.py`; `/iffy/<profile>/
+  stream.ts|index.m3u8|seg-<n>.ts`, `/reset`). The Given step relaunches the app with
+  `-tellySeedIffy`. Assertions read the stage's `player.state` beacon (`idle` /
+  `buffering` / `playing` / `reconnecting n/N` / `error`) and the chrome identifiers
+  `player.buffering` / `player.reconnecting` / `player.error` / `player.retry` — never
+  the picture. Budgets in the feature include libVLC's buffer cushion (Medium = 6 s
+  before the first frame on a real-time-paced source).
 - The gate and CI run on Telly's OWN simulator devices ("Telly CI iPhone" / "Telly CI
   Apple TV", created on first use by `scripts/simulators.sh`): the shared Mac mini's
   stock devices get hijacked by other repos' UI-test jobs mid-run, which fails every

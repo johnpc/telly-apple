@@ -18,7 +18,7 @@ struct VodPlaybackScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             surface
-            PlaybackStateOverlay(state: model.engine.state)
+            PlaybackStateOverlay(state: model.engine.state, onRetry: { model.play(fromMs: model.engine.positionMs) })
             layers
             #if !os(tvOS)
             Button { model.exit() } label: {
