@@ -84,20 +84,29 @@ open Telly.xcodeproj           # develop in Xcode
   parks in `.buffering` (or "playing" with a frozen clock) forever and nothing
   in the app watched for it. `VLCKitPlayerEngine+Watchdog` now samples
   `player.time` + `media.statistics.demuxReadBytes` once a second into the pure
-  `StallDetector` (flowing / frozen / filling / starved / opening): a drained
-  cushion with no bytes reconnects after 4 samples (~10 s into a stall at the
-  default 6 s buffer, C4), a dead open after 8 (C6), bytes still arriving are a
+  `StallDetector` (flowing / frozen / filling / starved / opening). Measured
+  on the simulator: libVLC's clock freezes the INSTANT the input stops (the
+  input thread blocks on the socket) while the decoders drain the
+  `network-caching` cushion, so the `starved` limit tracks the cushion
+  (cushion + 1 s, capped at 9: 7 s at Medium) — a hiccup the cushion absorbs
+  rides out on the same connection (C3), a real stall reconnects within 10 s
+  (C4). A dead open reconnects after 8 s (C6); bytes still arriving are a
   legitimate fill left alone for 30 s (C10 — a source at 0.7× real time
-  rebuffers, never errors), a user pause is never a stall. The byte floor
+  rebuffers, never errors); a user pause is never a stall; the byte floor
   (2 KB/sample) keeps a stale HLS playlist's ~200 B polls from counting as
-  feed (C12). **(2) Reconnect = a fresh `VLCMedia`** for the same URL under the
+  feed (C12). The clock advancing for two samples is ALSO how the engine
+  learns it is playing: VLCKit posts `.esAdded` at demux time and cache-%
+  `.buffering` events, not a reliable `.playing`, so `reducer.onProgress()`
+  ends the spinner / pill when the picture actually runs. **(2) Reconnect = a fresh `VLCMedia`** for the same URL under the
   teardown accounting (`reconnect()`), never `play()` on the stalled one;
   budget 4 attempts × 1-2-4-8 s (C13's schedule; 4 so a dead stream reaches
   "Connection lost" in 55 s, under C6's 60), reset by load / stop / 30 s of
   stable playback (`onStable`) — NOT by the first frame, so a flapping stream
   runs out of budget instead of reconnecting forever. `PlayerState.reconnecting`
   carries `ReconnectAttempt(n, total)` and stays up through the attempt's
-  opening/buffering ("Reconnecting 2/4", C4's visibility). **(3) Error
+  opening / buffering / demux-time `.esAdded` until the clock advances
+  ("Reconnecting 2/4" for the whole refill, C4's visibility); a `.stopped`
+  VLC posts for the input it tore down after `.error` is not a user stop. **(3) Error
   affordance**: `PlaybackErrorView` — message + Retry (`player.error`,
   `player.retry`); iOS button, Apple TV OK (the stage's single focus node owns
   the remote by design, so the pill renders focused and `onKey(.ok)` routes to

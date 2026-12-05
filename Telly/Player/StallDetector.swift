@@ -28,8 +28,10 @@ struct StallDetector: Equatable {
     }
 
     private let limits: Limits
-    private var mode: Mode?
-    private var run = 0
+    /// The current run's mode and length — the engine reads `flowing` runs to
+    /// derive "playing" when VLCKit never says so (it parks on cache-% events).
+    private(set) var mode: Mode?
+    private(set) var run = 0
     private var last = StallSample.baseline
     private var hasPlayed = false
     private var stableReported = false
@@ -61,10 +63,15 @@ struct StallDetector: Equatable {
         return .stable
     }
 
+    /// The clock advancing is the one signal libVLC always exposes, so it wins
+    /// over the player's state flag (VLCKit reports buffering-% events long after
+    /// the picture is running); without movement, "playing" + bytes is a wedged
+    /// decoder, no bytes a stall, and not-playing + bytes a legitimate fill.
     private func classify(_ sample: StallSample) -> Mode {
         let moved = sample.positionMs != last.positionMs
         let fed = sample.demuxBytes - last.demuxBytes >= limits.minBytesPerSample
-        if sample.playing { return moved ? .flowing : (fed ? .frozen : .starved) }
+        if moved { return .flowing }
+        if sample.playing { return fed ? .frozen : .starved }
         if fed { return .filling }
         return hasPlayed ? .starved : .opening
     }

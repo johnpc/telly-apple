@@ -17,11 +17,20 @@ extension PlaybackReducer {
         case .opening, .buffering: onBuffering()
         case .esAdded, .playing: onPlaying()
         case .ended: return onEndedOrDrop()
-        case .stopped: onStopped()
+        case .stopped: onVlcStopped()
         case .paused: break
         case .error: return onError("Playback failed")
         }
         return nil
+    }
+
+    /// VLC posts `.stopped` for an input IT tore down after `.error` / `.ended`
+    /// too. While a reconnect attempt is pending that is the dead input going
+    /// away, not the user leaving: swallowing it keeps the budget and the
+    /// "Reconnecting n/N" state intact (a user stop reaches `onStopped` directly).
+    private mutating func onVlcStopped() {
+        guard !isAttemptInFlight else { return }
+        onStopped()
     }
 
     /// EOF handling that respects liveness: a finite stream finishes (`.ended`),

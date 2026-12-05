@@ -39,13 +39,27 @@ extension VLCKitPlayerEngine {
         let sample = StallSample(playing: vlc == .playing || vlc == .esAdded, paused: paused,
                                  positionMs: positionMs, demuxBytes: demuxedBytes)
         switch detector.onSample(sample) {
-        case .none: break
+        case .none: notePlayingIfFlowing()
         case .stable:
             reducer.onStable()
             telemetry.onStable()
         case let .stalled(mode): onStall(mode, sample)
         }
     }
+
+    /// VLCKit posts `.esAdded` at demux time and then cache-% `.buffering` events,
+    /// but not always a `.playing` once the cushion is full — so the clock
+    /// advancing for two consecutive samples IS playing: it clears the spinner /
+    /// "Reconnecting" pill (C4's "playing after data returns") and keeps the UI
+    /// honest when libVLC's state machine stays parked.
+    private func notePlayingIfFlowing() {
+        guard detector.mode == .flowing, detector.run >= Self.flowingSamplesForPlaying,
+              state != .playing, !paused else { return }
+        reducer.onProgress()
+        publishState()
+    }
+
+    static let flowingSamplesForPlaying = 2
 
     private var measurable: Bool {
         switch state {

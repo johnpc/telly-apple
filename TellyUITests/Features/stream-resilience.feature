@@ -4,8 +4,15 @@
 #
 # Budgets are measured from the step that starts the timer and include libVLC's
 # buffer cushion: the default "Medium" buffer is network-caching=6000, and libVLC 3
-# cannot start before that cushion is full, so a real-time-paced stream shows its
-# first frame ~6.5 s after tune (C1's 4 s is impossible at Medium; it holds at Small).
+# cannot start before that cushion is full, so a real-time-paced stream plays ~7 s
+# after tune on a Mac (C1's 4 s is impossible at Medium; it holds at Small) and a
+# few seconds later still on the simulator's software decoders — hence the 15 s
+# start budgets and faults injected at 12 s.
+#
+# libVLC's clock freezes the instant the input stops while the decoders drain the
+# cushion, so the stall detector waits cushion + 1 s (7 s at Medium) before it
+# reconnects: a 4 s hiccup rides out on the same connection, a 40 s stall shows
+# "Reconnecting 1/4" ~8 s in.
 #
 # Rows Apple honours: C1 C2 (buffer-bound), C3, C4, C5 (drop; VLC surfaces EOF when
 # the cushion drains), C6, C7 (visible — libVLC hides the HTTP status, so a 503 and a
@@ -25,32 +32,32 @@ Feature: Stream resilience
   Scenario: A real-time paced stream plays
     Given the channel "News One" streams through the "realtime" fault profile
     When I tune to "News One"
-    Then playback starts within 12 seconds
+    Then playback starts within 15 seconds
 
   Scenario: A slow first second still plays
     Given the channel "News One" streams through the "slow-ramp+realtime" fault profile
     When I tune to "News One"
-    Then playback starts within 12 seconds
+    Then playback starts within 15 seconds
 
   Scenario: A short stall is absorbed without a reconnect
-    Given the channel "News One" streams through the "stall;at=8;for=4" fault profile
+    Given the channel "News One" streams through the "stall;at=12;for=4" fault profile
     When I tune to "News One"
-    Then playback starts within 12 seconds
+    Then playback starts within 15 seconds
     And the player never shows "Reconnecting" for 20 seconds
 
   Scenario: A long stall reconnects visibly and resumes
-    Given the channel "News One" streams through the "stall;at=8;for=30" fault profile
+    Given the channel "News One" streams through the "stall;at=12;for=40" fault profile
     When I tune to "News One"
-    Then playback starts within 12 seconds
-    And the player shows "Reconnecting" within 16 seconds
-    And playback resumes within 15 seconds
+    Then playback starts within 15 seconds
+    And the player shows "Reconnecting" within 20 seconds
+    And playback resumes within 20 seconds
 
   Scenario: A dropped connection reconnects visibly and resumes
-    Given the channel "News One" streams through the "drop;at=8" fault profile
+    Given the channel "News One" streams through the "drop;at=12" fault profile
     When I tune to "News One"
-    Then playback starts within 12 seconds
-    And the player shows "Reconnecting" within 16 seconds
-    And playback resumes within 15 seconds
+    Then playback starts within 15 seconds
+    And the player shows "Reconnecting" within 20 seconds
+    And playback resumes within 20 seconds
 
   Scenario: An empty response is retried, then fails with a Retry action
     Given the channel "News One" streams through the "eof" fault profile
@@ -69,7 +76,7 @@ Feature: Stream resilience
   Scenario: A 503 on the first request is retried
     Given the channel "News One" streams through the "fail-first;n=1;status=503+realtime" fault profile
     When I tune to "News One"
-    Then playback starts within 15 seconds
+    Then playback starts within 18 seconds
 
   Scenario: Persistent 503s end in an error with a Retry action
     Given the channel "News One" streams through the "fail-first;n=20;status=503" fault profile
@@ -79,12 +86,12 @@ Feature: Stream resilience
   Scenario: Redirect, wrong content-type and an unaligned start play like clean
     Given the channel "News One" streams through the "redirect+wrong-type+unaligned+realtime" fault profile
     When I tune to "News One"
-    Then playback starts within 12 seconds
+    Then playback starts within 15 seconds
 
   Scenario: A source slower than real time rebuffers but never fails
     Given the channel "News One" streams through the "starve" fault profile
     When I tune to "News One"
-    Then playback starts within 15 seconds
+    Then playback starts within 20 seconds
     And the player shows no error for 40 seconds
 
   Scenario: HLS skips a missing segment

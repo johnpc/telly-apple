@@ -24,7 +24,7 @@ final class VLCKitPlayerEngine: PlayerEngine {
     /// Lifecycle statistics (first frame, stalls, last error) — pure, fed by `+State`.
     var tracker = PlaybackStatsTracker()
     /// The stall watchdog's pure core and the health log both feed (`+Watchdog`).
-    var detector = StallDetector()
+    var detector: StallDetector
     var telemetry: PlaybackTelemetry
     /// The pending reconnect backoff, and the 1 s sampler behind the detector.
     var retry: Task<Void, Never>?
@@ -62,7 +62,8 @@ final class VLCKitPlayerEngine: PlayerEngine {
     init(buffer: BufferSize? = nil, userAgent: String? = nil) {
         self.buffer = buffer ?? SettingsStore.standard.bufferSize
         self.userAgent = userAgent ?? SettingsStore.standard.userAgent(url: "")
-        telemetry = PlaybackTelemetry(startedAtMs: Self.nowMs()) { Self.log.info("\($0, privacy: .public)") }
+        detector = StallDetector(limits: .forCushion(ms: self.buffer.cachingMs))
+        telemetry = PlaybackTelemetry(startedAtMs: Self.nowMs()) { Self.log.notice("\($0, privacy: .public)") }
         proxy.onStateChange = { [weak self] in self?.onStateChange() }
         player.delegate = proxy
     }

@@ -64,7 +64,7 @@ struct VlcStateMappingTests {
     @Test func playingAfterReconnectKeepsTheSpentAttempt() {
         var r = reducerAfterLoad()
         _ = r.onVlcState(.error)
-        r.onVlcState(.esAdded)
+        r.onProgress()
         // No reset on the first frame (C13): the next error is the doubled backoff;
         // only 30 s of stable playback (`onStable`) hands the budget back.
         #expect(r.onVlcState(.error) == .reconnect(delayMs: 2_000))

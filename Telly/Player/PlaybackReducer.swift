@@ -25,6 +25,8 @@ struct PlaybackReducer {
     /// opening / buffering events in between belong to the attempt and keep the
     /// "Reconnecting n/N" pill up instead of flipping back to a bare spinner.
     private var attemptInFlight = false
+    /// Whether a reconnect attempt is pending or opening (read by `+Vlc`).
+    var isAttemptInFlight: Bool { attemptInFlight }
 
     /// Whether the current stream is live (infinite). A live stream that reports
     /// EOF (`.ended`) has actually dropped — TiviMate/Media3 treat this as an
@@ -47,7 +49,17 @@ struct PlaybackReducer {
         if !attemptInFlight { state = .buffering }
     }
 
+    /// VLC's `.esAdded` / `.playing`: at demux time, before any frame — so during
+    /// a reconnect attempt they do not end it (the pill would give way to a bare
+    /// spinner for the whole refill); `onProgress` does.
     mutating func onPlaying() {
+        guard !attemptInFlight else { return }
+        state = .playing
+    }
+
+    /// The watchdog saw the clock advance: the stream IS playing, whatever VLCKit's
+    /// state machine says (it parks on cache-% events) — ends any attempt.
+    mutating func onProgress() {
         attemptInFlight = false
         state = .playing
     }
@@ -63,10 +75,13 @@ struct PlaybackReducer {
     /// The watchdog saw 30 s of stable playback: the budget is fresh again.
     mutating func onStable() { policy.reset() }
 
+    /// A live stream whose budget runs out "lost its connection" whatever libVLC's
+    /// last word was (a dead host and a decode error both read as `.error` there);
+    /// a finite stream keeps the specific message.
     mutating func onError(_ message: String) -> ErrorEffect {
         guard let delay = policy.nextDelayMs() else {
             attemptInFlight = false
-            state = .error(message)
+            state = .error(isLive ? Self.connectionLostMessage : message)
             return .fail
         }
         attemptInFlight = true

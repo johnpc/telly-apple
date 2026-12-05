@@ -32,11 +32,28 @@ struct StallDetectorTests {
     }
 
     @Test func starvedBufferingAfterPlayingStallsAtTheStarvedLimit() {
-        var detector = StallDetector()
+        var detector = StallDetector(limits: .forCushion(ms: 6_000))
         _ = run(&detector, 6) { sample(pos: $0 * 1_000, bytes: $0 * 30_000) }
-        // The cushion drained: VLC buffers, the clock and the byte counter freeze.
-        let verdicts = run(&detector, 4) { _ in sample(playing: false, pos: 5_000, bytes: 150_000) }
-        #expect(verdicts == [.stalled(.starved)])
+        // The input stopped: libVLC's clock and byte counter freeze at once.
+        let early = run(&detector, 6) { _ in sample(playing: false, pos: 5_000, bytes: 150_000) }
+        #expect(early.isEmpty)
+        let late = run(&detector, 1) { _ in sample(playing: false, pos: 5_000, bytes: 150_000) }
+        #expect(late == [.stalled(.starved)])
+    }
+
+    @Test func aHiccupShorterThanTheCushionNeverReconnects() {
+        var detector = StallDetector(limits: .forCushion(ms: 6_000))
+        _ = run(&detector, 6) { sample(pos: $0 * 1_000, bytes: $0 * 30_000) }
+        var verdicts = run(&detector, 5) { _ in sample(playing: false, pos: 5_000, bytes: 150_000) }
+        verdicts += run(&detector, 6) { sample(pos: 10_000 + $0 * 1_000, bytes: 180_000 + $0 * 30_000) }
+        #expect(verdicts.isEmpty)
+    }
+
+    @Test func limitsScaleWithTheCushionAndCapForC4() {
+        #expect(StallDetector.Limits.forCushion(ms: 3_000).starved == 4)
+        #expect(StallDetector.Limits.forCushion(ms: 6_000).starved == 7)
+        #expect(StallDetector.Limits.forCushion(ms: 12_000).starved == 9)
+        #expect(StallDetector.Limits.forCushion(ms: 6_000).opening == 8)
     }
 
     @Test func frozenClockWithBytesFlowingIsADecoderStall() {
@@ -63,11 +80,20 @@ struct StallDetectorTests {
     }
 
     @Test func playlistPollsBelowTheByteFloorDoNotCountAsFeeding() {
-        var detector = StallDetector()
+        var detector = StallDetector(limits: .init(starved: 4))
         _ = run(&detector, 3) { sample(pos: $0 * 1_000, bytes: $0 * 30_000) }
         // A stale HLS playlist: ~200 B per poll, no media.
         let verdicts = run(&detector, 4) { sample(playing: false, pos: 2_000, bytes: 60_000 + $0 * 200) }
         #expect(verdicts == [.stalled(.starved)])
+    }
+
+    @Test func clockAdvancingWinsOverABufferingStateFlag() {
+        // VLCKit parks on cache-% "buffering" events while the picture runs.
+        var detector = StallDetector()
+        let verdicts = run(&detector, 40) { sample(playing: false, pos: $0 * 1_000, bytes: $0 * 30_000) }
+        #expect(verdicts == [.stable])
+        #expect(detector.mode == .flowing)
+        #expect(detector.run == 40)
     }
 
     @Test func userPauseIsNeverAStall() {

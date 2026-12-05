@@ -15,18 +15,26 @@ struct StallSample: Equatable {
 }
 
 extension StallDetector {
-    /// Consecutive-sample limits per mode. With the default 6 s cushion a stall
-    /// surfaces as `starved` ~6 s in and reconnects ~4 s later (contract C4's
-    /// 10 s); a dead open reconnects at 8 s (C6); a slow source rebuffering with
-    /// bytes flowing is left alone for 30 s (C10). `minBytesPerSample` is what
-    /// counts as "bytes arrive": a live HLS playlist poll is ~200 B, real media
-    /// at the lowest IPTV bitrates is tens of kilobytes per second.
+    /// Consecutive-sample limits per mode. libVLC's clock freezes the instant the
+    /// input stops (the input thread blocks on the socket) while the decoders go
+    /// on draining the `network-caching` cushion, so `starved` must outlast a
+    /// hiccup the cushion absorbs seamlessly (C3) yet reconnect within 10 s of
+    /// a real stall (C4): cushion + 1 s, capped at 9 (`forCushion`). A dead open
+    /// reconnects at 8 s (C6); a slow source rebuffering with bytes flowing is
+    /// left alone for 30 s (C10). `minBytesPerSample` is what counts as "bytes
+    /// arrive": a live HLS playlist poll is ~200 B, real media at the lowest IPTV
+    /// bitrates is tens of kilobytes per second.
     struct Limits: Equatable {
         var frozen = 10
         var filling = 30
-        var starved = 4
+        var starved = 7
         var opening = 8
         var stable = 30
         var minBytesPerSample = 2_048
+
+        /// The limits for a `network-caching` cushion of `cushionMs`.
+        static func forCushion(ms cushionMs: Int) -> Limits {
+            Limits(starved: min(cushionMs / 1_000 + 1, 9))
+        }
     }
 }

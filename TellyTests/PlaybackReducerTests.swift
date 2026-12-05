@@ -94,6 +94,15 @@ struct PlaybackReducerTests {
         #expect(reducer.state == .error("fatal"))
     }
 
+    @Test func liveBudgetSpentAlwaysReadsConnectionLost() {
+        var reducer = PlaybackReducer()
+        reducer.isLive = true
+        reducer.onLoad()
+        for _ in 0..<4 { _ = reducer.onVlcState(.error) }
+        #expect(reducer.onVlcState(.error) == .fail)
+        #expect(reducer.state == .error(PlaybackReducer.connectionLostMessage))
+    }
+
     @Test func playingAloneDoesNotRestartBudget() {
         // C13: a stream that flaps every few seconds must run out of budget, so the
         // first frame of a reconnect attempt is not a reset — 30 s of stability is.
@@ -134,10 +143,31 @@ struct PlaybackReducerTests {
         reducer.onVlcState(.opening)
         reducer.onVlcState(.buffering)
         #expect(reducer.state == .reconnecting(ReconnectAttempt(number: 1, total: 4)))
-        reducer.onVlcState(.esAdded)
+        reducer.onVlcState(.esAdded)       // demux-time events do not end the attempt
+        reducer.onVlcState(.playing)
+        #expect(reducer.state == .reconnecting(ReconnectAttempt(number: 1, total: 4)))
+        reducer.onProgress()               // the clock advancing does
         #expect(reducer.state == .playing)
         reducer.onVlcState(.buffering)
         #expect(reducer.state == .buffering)
+        reducer.onVlcState(.esAdded)
+        #expect(reducer.state == .playing)
+    }
+
+    @Test func vlcStoppedDuringAnAttemptIsNotAUserStop() {
+        // libVLC posts .stopped for the input it tore down after .error; while the
+        // retry is pending that must not reset the budget or drop the pill.
+        var reducer = PlaybackReducer()
+        reducer.onLoad()
+        _ = reducer.onVlcState(.error)
+        reducer.onVlcState(.stopped)
+        #expect(reducer.state == .reconnecting(ReconnectAttempt(number: 1, total: 4)))
+        reducer.onVlcState(.buffering)
+        #expect(reducer.state == .reconnecting(ReconnectAttempt(number: 1, total: 4)))
+        #expect(reducer.onVlcState(.error) == .reconnect(delayMs: 2_000))
+        reducer.onProgress()
+        reducer.onVlcState(.stopped)          // a real stop once healthy still idles
+        #expect(reducer.state == .idle)
     }
 
     @Test func attemptNumbersCountUpToTheTotal() {
