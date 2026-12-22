@@ -30,6 +30,20 @@ no premium tier — **every feature TiviMate paywalls ships free here**.
 > in any way. It is a companion port of the Android
 > [`telly`](https://github.com/johnpc/telly) app to Apple platforms.
 
+## telly on every screen
+
+Telly is three native apps and one landing page, built from the same Gherkin
+acceptance specs so the guide, keys and settings behave the same everywhere.
+
+| Platform | Repo | Get it |
+| --- | --- | --- |
+| Android TV | [johnpc/telly](https://github.com/johnpc/telly) | [GitHub Releases](https://github.com/johnpc/telly/releases/latest) — sideload the APK |
+| **iPhone, iPad, Apple TV** (this repo) | [johnpc/telly-apple](https://github.com/johnpc/telly-apple) | [App Store](https://apps.apple.com/us/app/telly-iptv-player/id6813536595) |
+| Web (any browser, Xbox, LG webOS, Samsung Tizen) | [johnpc/telly-web](https://github.com/johnpc/telly-web) | [telly.jpc.io](https://telly.jpc.io/) |
+
+Landing page with getting-started steps and screenshots: **[tellyapp.jpc.io](https://tellyapp.jpc.io)**
+([johnpc/telly-website](https://github.com/johnpc/telly-website)).
+
 ## Screenshots
 
 > All screenshots use Telly's built-in demo provider (the **Try the demo playlist**
