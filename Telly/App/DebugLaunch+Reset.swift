@@ -32,7 +32,7 @@ extension DebugLaunch {
     /// domain, and clears the synced config so a restore cannot repopulate it.
     static func resetState(databaseUrl: URL, defaults: UserDefaults, domain: String,
                            synced: SyncedConfigStore, fileManager: FileManager = .default) {
-        for suffix in ["", "-wal", "-shm"] {
+        for suffix in DatabaseRelocation.sideSuffixes {
             try? fileManager.removeItem(atPath: databaseUrl.path + suffix)
         }
         defaults.removePersistentDomain(forName: domain)

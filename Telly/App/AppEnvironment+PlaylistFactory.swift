@@ -11,7 +11,8 @@ extension AppEnvironment {
     func makePlaylistUpdater() -> PlaylistUpdater {
         let nowMs = { Int64(Date().timeIntervalSince1970 * 1_000) }
         let health = PlaylistHealthStore(store: settings.backing)
-        return PlaylistUpdater(loader: PlaylistLoader(fetch: HttpPlaylistFetcher.fetchResponse, now: nowMs),
+        let fetch = playlistSnapshots.recording(HttpPlaylistFetcher.fetchResponse)
+        return PlaylistUpdater(loader: PlaylistLoader(fetch: fetch, now: nowMs),
                                store: playlistStore, now: nowMs, xtream: Self.xtreamReimport,
                                record: { health.recordPlaylist($0, $1, atMs: nowMs()) })
     }

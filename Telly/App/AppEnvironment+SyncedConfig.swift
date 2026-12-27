@@ -25,13 +25,18 @@ extension AppEnvironment {
         if config.isEmpty { syncedConfigStore.clear() } else { syncedConfigStore.save(config) }
     }
 
-    /// Re-creates the restored records (empty playlists + their custom EPG
-    /// sources), mirroring `SettingsBackupManager.importJson`; a later re-fetch
-    /// lands the channels.
+    /// The last good playlist bodies, in the durable defaults (issue #17).
+    var playlistSnapshots: PlaylistSnapshotStore { PlaylistSnapshotStore(store: settings.backing) }
+
+    /// Re-creates the restored records (playlists + their custom EPG sources),
+    /// mirroring `SettingsBackupManager.importJson`. Each playlist starts from its
+    /// last good snapshot when one was kept, so a re-fetch that fails (the server
+    /// is off) leaves those channels in place instead of an empty playlist.
     func recreate(from config: SyncedConfig) {
         for playlist in config.playlists {
-            _ = try? playlistStore.add(sourceUrl: playlist.url,
-                                       playlist: M3uPlaylist(epgURL: playlist.epgUrl, channels: []),
+            var restored = playlistSnapshots.playlist(playlist.url) ?? M3uPlaylist(epgURL: nil, channels: [])
+            restored.epgURL = playlist.epgUrl
+            _ = try? playlistStore.add(sourceUrl: playlist.url, playlist: restored,
                                        name: playlist.name, nowMs: Int64(clock()))
         }
         for source in config.epgSources {

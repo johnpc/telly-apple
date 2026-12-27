@@ -21,6 +21,9 @@ enum PlaylistSettingsKeys {
     /// The persisted ``PlaylistHealth`` record (last refresh / EPG outcome).
     static func healthKey(_ url: String) -> String { "playlist_health:\(url)" }
 
+    /// The last good playlist body (``PlaylistSnapshotStore``).
+    static func snapshotKey(_ url: String) -> String { "playlist_snapshot:\(url)" }
+
     /// Whether `group` within the playlist at `url` is enabled (visible).
     static func groupEnabledKey(_ url: String, group: String) -> String {
         "playlist_group_enabled:\(url):\(group)"

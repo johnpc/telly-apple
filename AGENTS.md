@@ -120,6 +120,15 @@ TestFlight with a build number derived from the commit count (never collides).
   inserted/removed with transitions, never their ancestor: with the live player's
   forwarder on the stage ZStack, raising the info overlay a second time after it
   auto-hid crashed inside SwiftUI's layout engine on tvOS 27.2 (`PlaybackKeyLayer`).
+- On-device storage (issue #17): tvOS supports app-local files only under
+  Caches/tmp, and may purge them while the app is suspended. The SQLite store is
+  therefore in Caches on tvOS (Application Support elsewhere; `AppDatabase.sharedUrl`
+  adopts a legacy file), and every usable playlist body ≤ 100 KB is mirrored into
+  the durable defaults (`PlaylistSnapshotStore`, key `playlist_snapshot:<url>`) by
+  the wizard / refresh fetch. The synced-config restore re-creates a lost playlist
+  FROM that snapshot, so a failed re-fetch (server off) never leaves it empty. To
+  reproduce a purge on the simulator, delete the WHOLE `Library/Caches` — URLSession's
+  `Cache.db` there will otherwise answer the restore's re-fetch.
 - Incremental-build trap: changing the underlying type behind a `some View`
   property (e.g. swapping a `Button<Image>` for a `Button<Label>`) does NOT recompile
   files that already inlined the old layout, and the app then segfaults in SwiftUI's

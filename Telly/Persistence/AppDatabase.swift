@@ -17,18 +17,38 @@ struct AppDatabase {
         try AppDatabase(DatabaseQueue())
     }
 
-    /// The on-device database file under Application Support (created lazily).
+    /// The on-device database file at ``sharedUrl()`` (created lazily).
     static func makeShared() throws -> AppDatabase {
         try AppDatabase(DatabaseQueue(path: try sharedUrl().path))
     }
 
     /// Where the on-device database lives; shared with the DEBUG state reset so
-    /// it wipes exactly the file the app opens.
+    /// it wipes exactly the file the app opens. A database left at the legacy
+    /// location by an earlier build is moved here first.
     static func sharedUrl() throws -> URL {
-        let support = try FileManager.default.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        return support.appendingPathComponent("telly.sqlite")
+        let fileManager = FileManager.default
+        let url = try fileManager.url(for: storageDirectory, in: .userDomainMask,
+                                      appropriateFor: nil, create: true).appendingPathComponent(fileName)
+        if let legacy = try? fileManager.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                             appropriateFor: nil, create: false) {
+            DatabaseRelocation.adopt(legacy.appendingPathComponent(fileName), into: url, fileManager: fileManager)
+        }
+        return url
     }
+
+    static let fileName = "telly.sqlite"
+
+    /// tvOS supports app-local files only under Caches (and tmp); Application
+    /// Support is not a supported location on an Apple TV, so the file store
+    /// could fail to open there and the app would silently run on the in-memory
+    /// fallback, losing every channel on each cold launch (issue #17). Caches
+    /// can still be purged while the app is not running; the playlist snapshot
+    /// (``PlaylistSnapshotStore``) covers that case.
+    #if os(tvOS)
+    static let storageDirectory = FileManager.SearchPathDirectory.cachesDirectory
+    #else
+    static let storageDirectory = FileManager.SearchPathDirectory.applicationSupportDirectory
+    #endif
 
     private static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()

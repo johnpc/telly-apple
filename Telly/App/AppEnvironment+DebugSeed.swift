@@ -14,6 +14,7 @@ extension AppEnvironment {
     func seedRealPlaylist(_ seed: DebugSeedPlaylist,
                           fetch: (String) async throws -> String = HttpPlaylistFetcher.fetch) async {
         guard let text = try? await fetch(seed.playlistUrl) else { return }
+        playlistSnapshots.keep(seed.playlistUrl, PlaylistFetchResponse(text: text))  // as the wizard does
         var playlist = M3uParser.parse(text)
         if let epg = seed.epgUrl { playlist.epgURL = epg }
         await importPlaylist(sourceUrl: seed.playlistUrl, playlist: playlist, name: nil)

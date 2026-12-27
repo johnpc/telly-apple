@@ -78,8 +78,8 @@ final class AppEnvironment {
     func reload() { playlists = (try? playlistStore.all()) ?? [] }
 
     func makeAddPlaylistModel() -> AddPlaylistModel {
-        AddPlaylistModel(fetch: HttpPlaylistFetcher.fetchResponse, store: playlistStore,
-                         now: { Int64(Date().timeIntervalSince1970 * 1000) },
+        AddPlaylistModel(fetch: playlistSnapshots.recording(HttpPlaylistFetcher.fetchResponse),
+                         store: playlistStore, now: { Int64(Date().timeIntervalSince1970 * 1000) },
                          xtream: { try await XtreamClient(fetch: HttpPlaylistFetcher.fetch).importPlaylist($0) })
     }
 

@@ -7,13 +7,14 @@ import Testing
 struct PlaylistKeyPlanTests {
     private let url = "http://127.0.0.1:8000/a/playlist.m3u"
 
-    @Test func scalarKeysAreIntervalOnStartEnabledUserAgentHealth() {
+    @Test func scalarKeysAreIntervalOnStartEnabledUserAgentHealthSnapshot() {
         #expect(PlaylistKeyPlan.scalarKeys(url) == [
             PlaylistSettingsKeys.updateIntervalKey(url),
             PlaylistSettingsKeys.updateOnStartKey(url),
             PlaylistSettingsKeys.enabledKey(url),
             PlaylistSettingsKeys.userAgentKey(url),
-            PlaylistSettingsKeys.healthKey(url)])
+            PlaylistSettingsKeys.healthKey(url),
+            PlaylistSettingsKeys.snapshotKey(url)])
     }
 
     @Test func allKeysAppendOneGroupKeyPerGroup() {
